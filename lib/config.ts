@@ -1,5 +1,12 @@
 // Business rules for the Spain Pay Per Lead programme. Change them here.
 
+// What firms see: the product and the company behind it. Leads come from Hispanic Nomad's
+// Spain Visa Eligibility Check (the consumer brand); firms deal with Areia Consulting.
+export const BRAND = "Lead Router";
+export const COMPANY = "Areia Consulting";
+export const BRAND_LINE = `${BRAND} · ${COMPANY}`;
+export const LEAD_SOURCE = "el Spain Visa Eligibility Check de Hispanic Nomad";
+
 export const LEAD_PRICE_CENTS = 3000; // €30 default per lead (each firm can have its own price)
 export const MAX_FIRMS_PER_LEAD = 3; // the quiz consent says "up to three firms"
 export const DISPUTE_DAYS = 7; // firms can report fake contact details within this window

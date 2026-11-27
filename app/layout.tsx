@@ -1,9 +1,10 @@
 import "./globals.css";
+import { BRAND, BRAND_LINE } from "@/lib/config";
 import type { ReactNode } from "react";
 
 export const metadata = {
-  title: "Leads España · Hispanic Nomad",
-  description: "Leads de personas que quieren mudarse a España, para empresas de reubicación.",
+  title: BRAND_LINE,
+  description: `${BRAND}: leads de personas que quieren mudarse a España, para empresas de reubicación.`,
   robots: { index: false, follow: false },
 };
 

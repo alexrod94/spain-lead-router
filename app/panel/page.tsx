@@ -1,4 +1,4 @@
-import { DISPUTE_DAYS, es, MAX_CREDITS_PER_PURCHASE, MIN_CREDITS_PER_PURCHASE, money, VAT_PERCENT } from "@/lib/config";
+import { BRAND, DISPUTE_DAYS, es, MAX_CREDITS_PER_PURCHASE, MIN_CREDITS_PER_PURCHASE, money, VAT_PERCENT } from "@/lib/config";
 import { db, type Purchase } from "@/lib/db";
 import { requireFirm } from "@/lib/firm-auth";
 import { monthKey, monthRange } from "@/lib/routing";
@@ -6,7 +6,7 @@ import { buyCredits, signOut } from "./actions";
 import { BuyCredits } from "./buy-credits";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Mi panel · Leads España" };
+export const metadata = { title: `Mi panel · ${BRAND}` };
 
 type LeadRow = {
   delivery_id: string;

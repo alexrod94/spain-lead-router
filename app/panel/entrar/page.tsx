@@ -1,7 +1,8 @@
+import { BRAND, BRAND_LINE } from "@/lib/config";
 import { confirmSignIn } from "../actions";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Entrar · Leads España" };
+export const metadata = { title: `Entrar · ${BRAND}` };
 
 // The link in the email lands here. Signing in needs a button press: email security
 // scanners open links automatically, and that must not use up the one-time link.
@@ -9,7 +10,7 @@ export default async function ConfirmSignIn(props: { searchParams: Promise<{ t?:
   const { t } = await props.searchParams;
   return (
     <main className="wrap narrow">
-      <p className="kicker">Hispanic Nomad · Leads España</p>
+      <p className="kicker">{BRAND_LINE}</p>
       <h1>Entrar en tu panel</h1>
       {t ? (
         <form action={confirmSignIn} className="card">

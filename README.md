@@ -26,7 +26,7 @@ Create a private repository and push this folder to it.
 2. Database (Supabase): create a project at supabase.com (free plan, region **Central EU (Frankfurt)** or another EU region). Use a database password of letters and numbers only, so it doesn't need escaping in the URL. Then **Connect** (top of the project) → **Connection string** → **Transaction pooler** (port `6543`) and copy it, replacing `[YOUR-PASSWORD]`. That is `DATABASE_URL`. Don't use the *Direct connection*: on the free plan it's IPv6-only, which Vercel can't reach. The tables are created automatically on the first request, with row level security switched on so Supabase's public REST API can't read them.
 
 ### 3. Resend (sends the emails)
-1. Sign up at resend.com → **Domains → Add domain** → `hispanicnomad.com`.
+1. Sign up at resend.com → **Domains → Add domain** → `send.areiaconsulting.com` (the sending domain).
 2. Add the DNS records it shows at your domain provider and wait until it says Verified.
 3. **API Keys → Create** and copy the key.
 
@@ -37,13 +37,13 @@ In Vercel → Project → Settings → Environment Variables, add:
 |---|---|
 | `DATABASE_URL` | the Supabase *Transaction pooler* connection string from step 2 |
 | `RESEND_API_KEY` | the key from Resend |
-| `EMAIL_FROM` | `Hispanic Nomad Leads <leads@hispanicnomad.com>` |
-| `ADMIN_EMAIL` | `contact@hispanicnomad.com` |
+| `EMAIL_FROM` | `Lead Router by Areia Consulting <leads@send.areiaconsulting.com>` |
+| `ADMIN_EMAIL` | `info@areiaconsulting.com` (your alerts, and where firms' replies go) |
 | `ADMIN_PASSWORD` | a password you choose for /admin |
 | `AUTH_SECRET` | (given to you separately) |
 | `LEAD_WEBHOOK_SECRET` | (given to you separately); Sales Funnel Bot sends it with every lead |
 | `CRON_SECRET` | (given to you separately) |
-| `APP_URL` | your Vercel address, e.g. `https://spain-leads.vercel.app` |
+| `APP_URL` | `https://leadrouter.areiaconsulting.com` (no slash at the end) |
 | `STRIPE_SECRET_KEY` | Stripe → Developers → API keys → Secret key (`sk_live_…`, or `sk_test_…` to try it first) |
 | `STRIPE_WEBHOOK_SECRET` | the signing secret from step 4b (`whsec_…`) |
 

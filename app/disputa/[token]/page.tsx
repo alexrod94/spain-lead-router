@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { appUrl, DISPUTE_DAYS, es } from "@/lib/config";
+import { appUrl, BRAND_LINE, DISPUTE_DAYS, es } from "@/lib/config";
 import { db } from "@/lib/db";
 import { notifyAdmin } from "@/lib/email";
 
@@ -65,7 +65,7 @@ export default async function DisputePage(props: { params: Promise<{ token: stri
   const open = row.status === "sent" && withinWindow(row.created_at);
   return (
     <main className="wrap narrow">
-      <p className="kicker">Hispanic Nomad · Leads España</p>
+      <p className="kicker">{BRAND_LINE}</p>
       <h1>Reportar datos falsos</h1>
       <p className="small"><a href="/panel">← Volver a mi panel</a></p>
       <p>

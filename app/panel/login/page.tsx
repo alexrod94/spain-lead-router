@@ -1,16 +1,17 @@
 import { redirect } from "next/navigation";
+import { BRAND, BRAND_LINE } from "@/lib/config";
 import { currentFirm } from "@/lib/firm-auth";
 import { requestLink } from "../actions";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Entrar · Leads España" };
+export const metadata = { title: `Entrar · ${BRAND}` };
 
 export default async function FirmLogin(props: { searchParams: Promise<{ enviado?: string; caducado?: string; error?: string }> }) {
   const q = await props.searchParams;
   if (await currentFirm()) redirect("/panel");
   return (
     <main className="wrap narrow">
-      <p className="kicker">Hispanic Nomad · Leads España</p>
+      <p className="kicker">{BRAND_LINE}</p>
       <h1>Entra en tu panel</h1>
       {q.enviado ? (
         <p className="notice">

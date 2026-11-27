@@ -1,4 +1,4 @@
-import { appUrl, DISPUTE_DAYS, env, es, money, SIGNUP_BONUS_CREDITS } from "./config";
+import { appUrl, BRAND, BRAND_LINE, COMPANY, DISPUTE_DAYS, env, es, money, SIGNUP_BONUS_CREDITS } from "./config";
 import type { Firm, Lead, Purchase } from "./db";
 
 type Mail = { to: string; subject: string; html: string; replyTo?: string };
@@ -27,11 +27,11 @@ function shell(title: string, body: string): string {
   return `<!doctype html><html><body style="margin:0;background:#f4f1ec;font-family:Arial,Helvetica,sans-serif;color:#1a1a1a">
 <div style="max-width:600px;margin:0 auto;padding:24px 16px">
 <div style="background:#ffffff;border-radius:10px;padding:28px 24px;border:1px solid #e6e0d6">
-<p style="margin:0 0 6px;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:#b0121b;font-weight:bold">Hispanic Nomad · Leads España</p>
+<p style="margin:0 0 6px;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:#b0121b;font-weight:bold">${esc(BRAND_LINE)}</p>
 <h1 style="margin:0 0 18px;font-size:22px;line-height:1.25">${esc(title)}</h1>
 ${body}
 </div>
-<p style="font-size:12px;color:#6b665e;margin:16px 4px">Hispanic Nomad · ${esc(process.env.ADMIN_EMAIL ?? "")}</p>
+<p style="font-size:12px;color:#6b665e;margin:16px 4px">${esc(COMPANY)} · ${esc(process.env.ADMIN_EMAIL ?? "")}</p>
 </div></body></html>`;
 }
 
@@ -73,7 +73,7 @@ ${row("Cuándo quiere mudarse", es(lead.timeline))}
 
 export function firmReceivedEmail(firm: Pick<Firm, "company" | "contact_name">) {
   return {
-    subject: "Hemos recibido tu solicitud · Leads España",
+    subject: `Hemos recibido tu solicitud · ${BRAND}`,
     html: shell(
       "Solicitud recibida",
       p(`Hola ${esc(firm.contact_name || firm.company)}, gracias por apuntarte. Revisamos cada empresa a mano y te escribiremos en cuanto tu cuenta esté activa.`) +
@@ -84,7 +84,7 @@ export function firmReceivedEmail(firm: Pick<Firm, "company" | "contact_name">) 
 
 export function firmApprovedEmail(firm: Firm) {
   return {
-    subject: "Tu cuenta está activa · Leads España",
+    subject: `Tu cuenta está activa · ${BRAND}`,
     html: shell(
       "Ya estás dentro",
       p(`Hola ${esc(firm.contact_name || firm.company)}, tu cuenta está activa. A partir de ahora recibirás en <b>${esc(firm.email)}</b> cada lead que te toque, con su nombre, email, teléfono y situación.`) +
@@ -102,7 +102,7 @@ export function firmApprovedEmail(firm: Firm) {
 
 export function loginLinkEmail(firm: Firm, link: string, minutes: number) {
   return {
-    subject: "Tu enlace de acceso · Leads España",
+    subject: `Tu enlace de acceso · ${BRAND}`,
     html: shell(
       "Entra en tu panel",
       p(`Hola ${esc(firm.contact_name || firm.company)}, pulsa el botón para entrar en tu panel. El enlace sirve una sola vez y caduca en ${minutes} minutos.`) +
@@ -114,7 +114,7 @@ export function loginLinkEmail(firm: Firm, link: string, minutes: number) {
 
 export function outOfCreditsEmail(firm: Firm) {
   return {
-    subject: "Te has quedado sin créditos · Leads España",
+    subject: `Te has quedado sin créditos · ${BRAND}`,
     html: shell(
       "Te has quedado sin créditos",
       p(`Hola ${esc(firm.contact_name || firm.company)}, acabas de recibir un lead con tu último crédito. Hasta que compres más, los nuevos leads irán a otras empresas.`) +
@@ -126,7 +126,7 @@ export function outOfCreditsEmail(firm: Firm) {
 
 export function purchaseConfirmedEmail(firm: Firm, purchase: Purchase) {
   return {
-    subject: `Pago recibido: ${credits(purchase.credits)} · Leads España`,
+    subject: `Pago recibido: ${credits(purchase.credits)} · ${BRAND}`,
     html: shell(
       "Pago recibido",
       p(`Hola ${esc(firm.contact_name || firm.company)}, hemos recibido tu pago de <b>${money(purchase.total_cents)}</b> y hemos añadido <b>${credits(purchase.credits)}</b> a tu cuenta.`) +

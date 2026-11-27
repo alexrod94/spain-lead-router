@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { appUrl, DISPUTE_DAYS, LEAD_PRICE_CENTS, MAX_FIRMS_PER_LEAD, money, SIGNUP_BONUS_CREDITS } from "@/lib/config";
+import { appUrl, BRAND_LINE, DISPUTE_DAYS, LEAD_SOURCE, LEAD_PRICE_CENTS, MAX_FIRMS_PER_LEAD, money, SIGNUP_BONUS_CREDITS } from "@/lib/config";
 import { grantSignupBonus } from "@/lib/credits";
 import { db } from "@/lib/db";
 import { firmReceivedEmail, notifyAdmin, sendMail } from "@/lib/email";
@@ -47,12 +47,12 @@ export default async function JoinPage(props: { searchParams: Promise<{ error?: 
   const searchParams = await props.searchParams;
   return (
     <main className="wrap narrow">
-      <p className="kicker">Hispanic Nomad · Leads España</p>
+      <p className="kicker">{BRAND_LINE}</p>
       <h1>Recibe leads de personas que quieren mudarse a España</h1>
       <p>
-        Captamos a ciudadanos de Reino Unido, Estados Unidos, Canadá y Australia que quieren vivir en España y les
-        decimos qué visado encaja con su caso. Quienes lo piden expresamente reciben una valoración gratuita de hasta{" "}
-        {MAX_FIRMS_PER_LEAD} empresas de reubicación. Tú puedes ser una de ellas.
+        Ciudadanos de Reino Unido, Estados Unidos, Canadá y Australia que quieren vivir en España hacen {LEAD_SOURCE} y descubren
+        qué visado encaja con su caso. Quienes lo piden expresamente reciben una valoración gratuita de hasta {MAX_FIRMS_PER_LEAD}{" "}
+        empresas de reubicación. Con {BRAND_LINE}, tú puedes ser una de ellas.
       </p>
       <div className="card" style={{ marginBottom: 20 }}>
         <h3>Cómo funciona</h3>
