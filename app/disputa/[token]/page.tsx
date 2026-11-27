@@ -67,22 +67,23 @@ export default async function DisputePage(props: { params: Promise<{ token: stri
     <main className="wrap narrow">
       <p className="kicker">Hispanic Nomad · Leads España</p>
       <h1>Reportar datos falsos</h1>
+      <p className="small"><a href="/panel">← Volver a mi panel</a></p>
       <p>
         Lead: <b>{row.lead_name || "sin nombre"}</b> · {es(row.route)} · recibido el {new Date(row.created_at).toLocaleDateString("es-ES")} por{" "}
         {row.company}.
       </p>
 
       {searchParams.ok || row.status === "disputed" ? (
-        <p className="notice">Recibido. Lo revisamos en un máximo de 48 horas; mientras tanto este lead no se cobra.</p>
+        <p className="notice">Recibido. Lo revisamos en un máximo de 48 horas y, si los datos son falsos, te devolvemos el crédito.</p>
       ) : row.status === "credited" ? (
-        <p className="notice">Este lead ya está anulado y no se cobrará.</p>
+        <p className="notice">Este lead está anulado y te hemos devuelto el crédito.</p>
       ) : !open ? (
         <p className="notice">El plazo de {DISPUTE_DAYS} días para reportar este lead ha terminado. Si hay un problema, responde al email del lead.</p>
       ) : (
         <form action={report} className="stack card">
           <input type="hidden" name="token" value={params.token} />
           <p className="small muted">
-            Solo se anulan leads con datos de contacto falsos. Un lead que no responde o no contrata se cobra igualmente, tal como recoge el acuerdo.
+            Solo se anulan leads con datos de contacto falsos. Un lead que no responde o no contrata cuenta igualmente, tal como recoge el acuerdo.
           </p>
           <label>
             Motivo

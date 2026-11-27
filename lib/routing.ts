@@ -1,5 +1,6 @@
 // Pure rules: no database or network here, so they can be unit tested.
 import { MAX_FIRMS_PER_LEAD, SELLABLE_ROUTES, SELLABLE_TIMELINES } from "./config";
+import { computeRoute, ROUTES } from "./quiz";
 
 export type LeadInput = {
   name: string;
@@ -22,7 +23,19 @@ export function isTruthy(v: unknown): boolean {
   return /^(yes|true|1|on|s[ií]|checked|ticked)$/i.test(str(v));
 }
 
-// Accepts the JSON the Pinball automation posts. Keys are documented in the README.
+// The lead source may send the route it showed ("outcome" or "route"). If it doesn't, or sends
+// something unknown, the route is worked out from the answers with the quiz's own logic.
+function resolveRoute(body: Record<string, unknown>): string {
+  const sent = str(body.outcome ?? body.route);
+  if ((ROUTES as readonly string[]).includes(sent)) return sent;
+  return computeRoute({
+    citizenship: str(body.citizenship),
+    income_source: str(body.income_source),
+    monthly_income: str(body.monthly_income),
+  });
+}
+
+// Accepts the JSON the lead source posts to /api/leads. Keys are documented in the README.
 export function normalizeLead(body: Record<string, unknown>): LeadInput {
   return {
     name: str(body.name),
@@ -33,7 +46,7 @@ export function normalizeLead(body: Record<string, unknown>): LeadInput {
     monthly_income: str(body.monthly_income),
     household: str(body.household),
     timeline: str(body.timeline),
-    route: str(body.outcome ?? body.route),
+    route: resolveRoute(body),
     consent: isTruthy(body.consent),
     source: str(body.utm_content ?? body.source),
   };
@@ -55,12 +68,15 @@ export type FirmCandidate = {
   lastAssignedAt: Date | null;
   monthCount: number; // leads delivered to this firm in the current month
   monthlyCap: number | null;
+  credits: number; // prepaid leads left
 };
 
 // Fair rotation: firms that have waited longest go first; a firm that has
-// never received a lead goes before everyone; firms at their monthly cap are skipped.
+// never received a lead goes before everyone; firms with no credits or at their
+// monthly cap are skipped.
 export function pickFirms(candidates: FirmCandidate[], max = MAX_FIRMS_PER_LEAD): string[] {
   return candidates
+    .filter((f) => f.credits > 0)
     .filter((f) => f.monthlyCap === null || f.monthCount < f.monthlyCap)
     .sort((a, b) => {
       const at = a.lastAssignedAt ? a.lastAssignedAt.getTime() : -Infinity;

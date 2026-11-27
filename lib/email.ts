@@ -1,5 +1,5 @@
-import { appUrl, DISPUTE_DAYS, env, es, money } from "./config";
-import type { Firm, Lead } from "./db";
+import { appUrl, DISPUTE_DAYS, env, es, money, SIGNUP_BONUS_CREDITS } from "./config";
+import type { Firm, Lead, Purchase } from "./db";
 
 type Mail = { to: string; subject: string; html: string; replyTo?: string };
 
@@ -40,7 +40,14 @@ function row(label: string, value: string, link?: string): string {
   return `<tr><td style="padding:8px 10px;border-bottom:1px solid #eee;color:#6b665e;font-size:14px;width:42%">${esc(label)}</td><td style="padding:8px 10px;border-bottom:1px solid #eee;font-size:15px;font-weight:bold">${v}</td></tr>`;
 }
 
-export function leadEmail(firm: Firm, lead: Lead, disputeToken: string, priceCents: number, test = false) {
+function button(label: string, href: string): string {
+  return `<p style="margin:18px 0"><a href="${esc(href)}" style="display:inline-block;background:#b0121b;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 18px;border-radius:8px">${esc(label)}</a></p>`;
+}
+
+const p = (html: string) => `<p style="font-size:15px;line-height:1.5;margin:0 0 12px">${html}</p>`;
+const credits = (n: number) => `${n} crédito${n === 1 ? "" : "s"}`;
+
+export function leadEmail(firm: Firm, lead: Lead, disputeToken: string, test = false) {
   const subject = `${test ? "[PRUEBA] " : ""}Nuevo lead: ${es(lead.route)}, mudanza ${es(lead.timeline)}`;
   const phoneLink = lead.phone ? `tel:${lead.phone.replace(/[^+\d]/g, "")}` : undefined;
   const html = shell(
@@ -58,8 +65,8 @@ ${row("Quién se muda", es(lead.household))}
 ${row("Cuándo quiere mudarse", es(lead.timeline))}
 </table>
 <p style="font-size:14px;line-height:1.5;margin:0 0 10px"><b>Consejo:</b> los leads que reciben respuesta en las primeras horas convierten mucho mejor. Este lead se ha enviado como máximo a 3 empresas.</p>
-<p style="font-size:14px;line-height:1.5;margin:0 0 10px">Precio: ${money(priceCents)}, que se incluirá en tu resumen mensual.</p>
-<p style="font-size:14px;line-height:1.5;margin:0">¿Los datos de contacto son falsos? Avísanos en los próximos ${DISPUTE_DAYS} días y no se te cobrará: <a href="${appUrl()}/disputa/${disputeToken}" style="color:#b0121b">reportar datos falsos</a>.</p>`,
+<p style="font-size:14px;line-height:1.5;margin:0 0 10px">Este lead ha usado 1 crédito. Tienes todos tus leads y tu saldo en <a href="${appUrl()}/panel" style="color:#b0121b">tu panel</a>.</p>
+<p style="font-size:14px;line-height:1.5;margin:0">¿Los datos de contacto son falsos? Avísanos en los próximos ${DISPUTE_DAYS} días y te devolvemos el crédito: <a href="${appUrl()}/disputa/${disputeToken}" style="color:#b0121b">reportar datos falsos</a>.</p>`,
   );
   return { subject, html };
 }
@@ -69,7 +76,8 @@ export function firmReceivedEmail(firm: Pick<Firm, "company" | "contact_name">) 
     subject: "Hemos recibido tu solicitud · Leads España",
     html: shell(
       "Solicitud recibida",
-      `<p style="font-size:15px;line-height:1.5">Hola ${esc(firm.contact_name || firm.company)}, gracias por apuntarte. Revisamos cada empresa a mano y te escribiremos en cuanto tu cuenta esté activa. Desde ese momento recibirás los leads por email en cuanto lleguen.</p>`,
+      p(`Hola ${esc(firm.contact_name || firm.company)}, gracias por apuntarte. Revisamos cada empresa a mano y te escribiremos en cuanto tu cuenta esté activa.`) +
+        p(`Empiezas con <b>${credits(SIGNUP_BONUS_CREDITS)} gratis</b>: tus primeros ${SIGNUP_BONUS_CREDITS} leads no te cuestan nada.`),
     ),
   };
 }
@@ -79,35 +87,73 @@ export function firmApprovedEmail(firm: Firm) {
     subject: "Tu cuenta está activa · Leads España",
     html: shell(
       "Ya estás dentro",
-      `<p style="font-size:15px;line-height:1.5">Hola ${esc(firm.contact_name || firm.company)}, tu cuenta está activa. A partir de ahora recibirás en <b>${esc(firm.email)}</b> cada lead que te toque, con su nombre, email, teléfono y situación.</p>
-<ul style="font-size:15px;line-height:1.6;padding-left:18px">
-<li>Precio por lead: <b>${money(firm.price_cents)}</b>.</li>
+      p(`Hola ${esc(firm.contact_name || firm.company)}, tu cuenta está activa. A partir de ahora recibirás en <b>${esc(firm.email)}</b> cada lead que te toque, con su nombre, email, teléfono y situación.`) +
+        `<ul style="font-size:15px;line-height:1.6;padding-left:18px">
+<li>Tienes <b>${credits(firm.credits)}</b> en tu cuenta. 1 crédito = 1 lead.</li>
+<li>Cuando se acaben, compras más desde tu panel, desde 1 crédito, a <b>${money(firm.price_cents)}</b> cada uno. Sin cuota ni permanencia.</li>
 <li>Cada lead se comparte con un máximo de 3 empresas, por turnos.</li>
-<li>Si los datos de contacto de un lead son falsos, puedes reportarlo en ${DISPUTE_DAYS} días desde el propio email y no se cobra.</li>
-<li>El día 1 de cada mes recibirás un resumen con los leads del mes anterior, y después la factura.</li>
-</ul>`,
+<li>Si los datos de contacto de un lead son falsos, puedes reportarlo en ${DISPUTE_DAYS} días y te devolvemos el crédito.</li>
+</ul>` +
+        p("En tu panel ves todos tus leads, tu saldo y tus compras. Para entrar solo necesitas tu email: te enviamos un enlace de acceso.") +
+        button("Ir a mi panel", `${appUrl()}/panel`),
     ),
   };
 }
 
-export function statementEmail(firm: Firm, monthLabel: string, rows: { date: Date; name: string; route: string; price: number }[], total: number) {
+export function loginLinkEmail(firm: Firm, link: string, minutes: number) {
+  return {
+    subject: "Tu enlace de acceso · Leads España",
+    html: shell(
+      "Entra en tu panel",
+      p(`Hola ${esc(firm.contact_name || firm.company)}, pulsa el botón para entrar en tu panel. El enlace sirve una sola vez y caduca en ${minutes} minutos.`) +
+        button("Entrar en mi panel", link) +
+        `<p style="font-size:13px;line-height:1.5;color:#6b665e;margin:0">Si no has pedido este enlace, ignora este email.</p>`,
+    ),
+  };
+}
+
+export function outOfCreditsEmail(firm: Firm) {
+  return {
+    subject: "Te has quedado sin créditos · Leads España",
+    html: shell(
+      "Te has quedado sin créditos",
+      p(`Hola ${esc(firm.contact_name || firm.company)}, acabas de recibir un lead con tu último crédito. Hasta que compres más, los nuevos leads irán a otras empresas.`) +
+        p(`Puedes comprar desde 1 crédito, a ${money(firm.price_cents)} cada uno.`) +
+        button("Comprar créditos", `${appUrl()}/panel`),
+    ),
+  };
+}
+
+export function purchaseConfirmedEmail(firm: Firm, purchase: Purchase) {
+  return {
+    subject: `Pago recibido: ${credits(purchase.credits)} · Leads España`,
+    html: shell(
+      "Pago recibido",
+      p(`Hola ${esc(firm.contact_name || firm.company)}, hemos recibido tu pago de <b>${money(purchase.total_cents)}</b> y hemos añadido <b>${credits(purchase.credits)}</b> a tu cuenta.`) +
+        p(`Saldo actual: <b>${credits(firm.credits)}</b>. Te enviaremos la factura en los próximos días.`) +
+        button("Ver mi panel", `${appUrl()}/panel`),
+    ),
+  };
+}
+
+export function statementEmail(firm: Firm, monthLabel: string, rows: { date: Date; name: string; route: string }[]) {
   const lines = rows
     .map(
       (r) =>
-        `<tr><td style="padding:6px 8px;border-bottom:1px solid #eee;font-size:13px">${r.date.toISOString().slice(0, 10)}</td><td style="padding:6px 8px;border-bottom:1px solid #eee;font-size:13px">${esc(r.name)}</td><td style="padding:6px 8px;border-bottom:1px solid #eee;font-size:13px">${esc(es(r.route))}</td><td style="padding:6px 8px;border-bottom:1px solid #eee;font-size:13px;text-align:right">${money(r.price)}</td></tr>`,
+        `<tr><td style="padding:6px 8px;border-bottom:1px solid #eee;font-size:13px">${r.date.toISOString().slice(0, 10)}</td><td style="padding:6px 8px;border-bottom:1px solid #eee;font-size:13px">${esc(r.name)}</td><td style="padding:6px 8px;border-bottom:1px solid #eee;font-size:13px">${esc(es(r.route))}</td></tr>`,
     )
     .join("");
   return {
     subject: `Resumen de leads · ${monthLabel}`,
     html: shell(
       `Tu resumen de ${monthLabel}`,
-      `<p style="font-size:15px;line-height:1.5">Hola ${esc(firm.contact_name || firm.company)}, estos son los leads que recibiste en ${monthLabel}. Los leads reportados como falsos y aceptados no aparecen.</p>
-<table style="width:100%;border-collapse:collapse;margin:8px 0 14px">
-<tr><th style="text-align:left;padding:6px 8px;font-size:12px;color:#6b665e">Fecha</th><th style="text-align:left;padding:6px 8px;font-size:12px;color:#6b665e">Lead</th><th style="text-align:left;padding:6px 8px;font-size:12px;color:#6b665e">Ruta</th><th style="text-align:right;padding:6px 8px;font-size:12px;color:#6b665e">Precio</th></tr>
+      p(`Hola ${esc(firm.contact_name || firm.company)}, estos son los ${rows.length} leads que recibiste en ${monthLabel}. Los leads reportados como falsos y aceptados no aparecen.`) +
+        `<table style="width:100%;border-collapse:collapse;margin:8px 0 14px">
+<tr><th style="text-align:left;padding:6px 8px;font-size:12px;color:#6b665e">Fecha</th><th style="text-align:left;padding:6px 8px;font-size:12px;color:#6b665e">Lead</th><th style="text-align:left;padding:6px 8px;font-size:12px;color:#6b665e">Ruta</th></tr>
 ${lines}
-<tr><td colspan="3" style="padding:10px 8px;font-weight:bold">Total (${rows.length} leads)</td><td style="padding:10px 8px;font-weight:bold;text-align:right">${money(total)}</td></tr>
-</table>
-<p style="font-size:14px;line-height:1.5">Recibirás la factura en los próximos días. Si ves algún error, responde a este email.</p>`,
+</table>` +
+        p(`Te quedan <b>${credits(firm.credits)}</b>.`) +
+        button("Ver mi panel", `${appUrl()}/panel`),
     ),
   };
 }

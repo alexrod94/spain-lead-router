@@ -61,3 +61,6 @@ nav.admin .spacer { flex: 1; }
 .notice { background: #fff7e0; border: 1px solid #f0d68a; border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; }
 .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 ul.clean { padding-left: 18px; margin: 0 0 12px; }
+button.selected { border-color: var(--accent); color: var(--accent); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+

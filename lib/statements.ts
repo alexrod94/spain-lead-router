@@ -1,10 +1,11 @@
 import { appUrl, money } from "./config";
 import { db } from "./db";
 import { notifyAdmin, sendMail, statementEmail } from "./email";
-import { billableRows, monthLabel, monthSummary } from "./billing";
+import { billableRows, monthLabel, monthSummary, purchaseTotals } from "./billing";
 
-// Emails each firm its statement for the month and records it. Safe to run twice:
-// firms already emailed for that month are skipped.
+// Emails each firm a summary of the leads it received in the month (firms prepay with
+// credits, so there is nothing to pay here). Safe to run twice: firms already emailed
+// for that month are skipped.
 export async function sendMonthlyStatements(month: string, opts: { firmId?: string; force?: boolean } = {}) {
   const sql = await db();
   const summary = await monthSummary(month);
@@ -22,7 +23,7 @@ export async function sendMonthlyStatements(month: string, opts: { firmId?: stri
     }
     const rows = await billableRows(s.firm.id, month);
     try {
-      const { subject, html } = statementEmail(s.firm, label, rows.map((r) => ({ ...r, date: new Date(r.date) })), s.amount_cents);
+      const { subject, html } = statementEmail(s.firm, label, rows.map((r) => ({ ...r, date: new Date(r.date) })));
       await sendMail({ to: s.firm.email, subject, html });
       await sql`
         insert into statements (firm_id, month, lead_count, amount_cents, emailed_at)
@@ -36,12 +37,13 @@ export async function sendMonthlyStatements(month: string, opts: { firmId?: stri
   }
 
   if (!opts.firmId) {
-    const total = summary.reduce((n, s) => n + s.amount_cents, 0);
+    const t = await purchaseTotals(month);
     await notifyAdmin(
-      `Statements for ${label}`,
+      `Monthly summary for ${label}`,
       [
-        `Sent: ${sent.length}. Already sent before: ${skipped.length}. Failed: ${failed.length}.`,
-        `Total to invoice: <b>${money(total)}</b>.`,
+        `Lead summaries sent to firms: ${sent.length}. Already sent before: ${skipped.length}. Failed: ${failed.length}.`,
+        `Credit sales in ${label}: <b>${money(t.total_cents)}</b> from ${t.count} purchase${t.count === 1 ? "" : "s"}.`,
+        t.uninvoiced > 0 ? `<b>${t.uninvoiced}</b> paid purchase${t.uninvoiced === 1 ? " is" : "s are"} still waiting for an invoice.` : "Every paid purchase is marked invoiced.",
         ...failed.map((f) => `Failed: ${f}`),
       ],
       { label: "Open billing", href: `${appUrl()}/admin/billing?month=${month}` },

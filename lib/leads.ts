@@ -1,11 +1,12 @@
 import { randomBytes } from "crypto";
 import { appUrl, es, MAX_FIRMS_PER_LEAD } from "./config";
+import { applyCredit } from "./credits";
 import { db, type Firm, type Lead } from "./db";
-import { leadEmail, notifyAdmin, sendMail } from "./email";
+import { leadEmail, notifyAdmin, outOfCreditsEmail, sendMail } from "./email";
 import { dedupeKey, monthRange, monthKey, normalizeLead, pickFirms, sellableCheck } from "./routing";
 
 export type IntakeResult =
-  | { status: "duplicate" }
+  | { status: "duplicate"; leadId: string }
   | { status: "stored"; leadId: string; sellable: boolean; reason: string; deliveredTo: string[] };
 
 export async function intakeLead(body: Record<string, unknown>): Promise<IntakeResult> {
@@ -22,7 +23,10 @@ export async function intakeLead(body: Record<string, unknown>): Promise<IntakeR
             ${sellable}, ${reason}, ${lead.source}, ${sql.json(body as never)})
     on conflict (dedupe_key) do nothing
     returning id`;
-  if (inserted.length === 0) return { status: "duplicate" };
+  if (inserted.length === 0) {
+    const [existing] = await sql<{ id: string }[]>`select id from leads where dedupe_key = ${key}`;
+    return { status: "duplicate", leadId: existing.id };
+  }
   const leadId = inserted[0].id;
 
   if (!sellable) return { status: "stored", leadId, sellable, reason, deliveredTo: [] };
@@ -39,16 +43,17 @@ export async function routeLead(leadId: string): Promise<string[]> {
     const already = await tx<{ firm_id: string }[]>`select firm_id from deliveries where lead_id = ${leadId}`;
     const exclude = new Set(already.map((r) => r.firm_id));
     const slots = MAX_FIRMS_PER_LEAD - already.length;
-    if (slots <= 0) return [] as { firm_id: string; delivery_id: string; token: string; price: number }[];
+    if (slots <= 0) return [] as { firm_id: string; delivery_id: string; token: string; price: number; credits_left: number }[];
 
-    // Lock active firms so two leads arriving together don't both pick the same "next" firm.
+    // Lock active firms with credits so two leads arriving together don't both pick the
+    // same "next" firm or spend the same last credit.
     const firms = await tx<(Firm & { month_count: number })[]>`
       select f.*, (
         select count(*)::int from deliveries d
-        where d.firm_id = f.id and d.status in ('queued','sent','disputed')
+        where d.firm_id = f.id and d.status in ('queued','sent','disputed','failed')
           and d.created_at >= ${start} and d.created_at < ${end}
       ) as month_count
-      from firms f where f.status = 'active'
+      from firms f where f.status = 'active' and f.credits > 0
       order by f.id
       for update`;
 
@@ -61,6 +66,7 @@ export async function routeLead(leadId: string): Promise<string[]> {
           lastAssignedAt: f.last_assigned_at ? new Date(f.last_assigned_at) : null,
           monthCount: f.month_count,
           monthlyCap: f.monthly_cap,
+          credits: f.credits,
         })),
       slots,
     );
@@ -70,7 +76,7 @@ export async function routeLead(leadId: string): Promise<string[]> {
     const latest = firms.reduce((m, f) => Math.max(m, f.last_assigned_at ? new Date(f.last_assigned_at).getTime() : 0), 0);
     let stamp = Math.max(Date.now(), latest + 1);
 
-    const out: { firm_id: string; delivery_id: string; token: string; price: number }[] = [];
+    const out: { firm_id: string; delivery_id: string; token: string; price: number; credits_left: number }[] = [];
     for (const firmId of chosen) {
       const firm = firms.find((f) => f.id === firmId)!;
       const token = randomBytes(18).toString("base64url");
@@ -78,8 +84,9 @@ export async function routeLead(leadId: string): Promise<string[]> {
         insert into deliveries (lead_id, firm_id, price_cents, status, dispute_token)
         values (${leadId}, ${firmId}, ${firm.price_cents}, 'queued', ${token})
         returning id`;
+      await applyCredit(tx, { firmId, delta: -1, kind: "lead", deliveryId: d.id });
       await tx`update firms set last_assigned_at = ${new Date(stamp++)} where id = ${firmId}`;
-      out.push({ firm_id: firmId, delivery_id: d.id, token, price: firm.price_cents });
+      out.push({ firm_id: firmId, delivery_id: d.id, token, price: firm.price_cents, credits_left: firm.credits - 1 });
     }
     return out;
   });
@@ -90,8 +97,8 @@ export async function routeLead(leadId: string): Promise<string[]> {
       await notifyAdmin(
         "Sellable lead with no firm to send it to",
         [
-          `${lead.name || lead.email} (${es(lead.route)}, ${es(lead.timeline)}) consented and qualifies, but no active firm had room.`,
-          "Approve a firm or raise a cap, then press Deliver on the lead.",
+          `${lead.name || lead.email} (${es(lead.route)}, ${es(lead.timeline)}) consented and qualifies, but no active firm had credits and room.`,
+          "Approve a firm, add credits or raise a cap, then press Deliver on the lead.",
         ],
         { label: "Open leads", href: `${appUrl()}/admin/leads` },
       );
@@ -100,7 +107,24 @@ export async function routeLead(leadId: string): Promise<string[]> {
   }
 
   await sendQueued(assigned.map((a) => a.delivery_id));
+  await warnOutOfCredits(assigned.filter((a) => a.credits_left === 0).map((a) => a.firm_id));
   return assigned.map((a) => a.firm_id);
+}
+
+// Tells a firm it just used its last credit, so it can top up before missing leads.
+async function warnOutOfCredits(firmIds: string[]): Promise<void> {
+  if (firmIds.length === 0) return;
+  const sql = await db();
+  const firms = await sql<Firm[]>`select * from firms where id in ${sql(firmIds)} and credits = 0`;
+  await Promise.all(
+    firms.map(async (f) => {
+      try {
+        await sendMail({ to: f.email, ...outOfCreditsEmail(f) });
+      } catch (e) {
+        console.error("out-of-credits email failed", e);
+      }
+    }),
+  );
 }
 
 export async function sendQueued(deliveryIds: string[]): Promise<void> {
@@ -115,7 +139,7 @@ export async function sendQueued(deliveryIds: string[]): Promise<void> {
   await Promise.all(
     rows.map(async (r) => {
       try {
-        const { subject, html } = leadEmail(r.firm, r.lead, r.token, r.price_cents);
+        const { subject, html } = leadEmail(r.firm, r.lead, r.token);
         const { id } = await sendMail({ to: r.firm.email, subject, html, replyTo: process.env.ADMIN_EMAIL });
         await sql`update deliveries set status = 'sent', email_id = ${id}, error = '' where id = ${r.delivery_id}`;
       } catch (e) {
@@ -123,7 +147,7 @@ export async function sendQueued(deliveryIds: string[]): Promise<void> {
         await sql`update deliveries set status = 'failed', error = ${msg} where id = ${r.delivery_id}`;
         await notifyAdmin("A lead email failed to send", [
           `Lead ${r.lead.name || r.lead.email} → ${r.firm.company}: ${msg}`,
-          "It is marked failed and is not billed. Use Resend on the lead to try again.",
+          "It is marked failed. The firm can still see the lead in its dashboard (the credit is used). Use Resend on the lead to try the email again.",
         ]);
       }
     }),

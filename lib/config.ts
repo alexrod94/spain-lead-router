@@ -5,9 +5,17 @@ export const MAX_FIRMS_PER_LEAD = 3; // the quiz consent says "up to three firms
 export const DISPUTE_DAYS = 7; // firms can report fake contact details within this window
 export const CURRENCY = "EUR";
 
+// Prepaid credits: 1 credit = 1 lead, bought at the firm's own price per lead.
+export const SIGNUP_BONUS_CREDITS = 5; // free credits every new firm starts with
+export const MIN_CREDITS_PER_PURCHASE = 1;
+export const MAX_CREDITS_PER_PURCHASE = 500;
+// VAT added on top at checkout, as its own line. 0 = the price per lead is charged as is.
+// Ask your gestor: Spanish firms pay 21%; EU firms with a VAT number are reverse charge.
+export const VAT_PERCENT = 0;
+
 // A lead is sold only when the person ticked the consent box AND
 // their result is one of these routes AND they plan to move within 12 months.
-// Values are the ending names / option labels used in the Pinball quiz.
+// Values are the route names and option labels in lib/quiz.ts.
 export const SELLABLE_ROUTES = ["Digital Nomad Visa", "Non-Lucrative Visa", "Work permit"];
 export const SELLABLE_TIMELINES = ["Within 3 months", "In 3 to 6 months", "In 6 to 12 months"];
 

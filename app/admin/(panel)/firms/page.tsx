@@ -1,7 +1,7 @@
 import { money } from "@/lib/config";
 import { db, type Firm } from "@/lib/db";
 import { monthKey, monthRange } from "@/lib/routing";
-import { addFirmManually, setFirmStatus, updateFirm } from "../../actions";
+import { addFirmManually, adjustCredits, setFirmStatus, updateFirm } from "../../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +32,8 @@ export default async function FirmsPage() {
     <>
       <h1>Firms</h1>
       <p className="muted">
-        Each sellable lead goes to up to 3 active firms. The firm that has waited longest goes first; a firm at its monthly cap is skipped.
+        Each sellable lead goes to up to 3 active firms with credits. The firm that has waited longest goes first; a firm with no credits or at its
+        monthly cap is skipped. Each lead uses 1 credit.
       </p>
       <div className="table-wrap">
         <table>
@@ -40,6 +41,7 @@ export default async function FirmsPage() {
             <tr>
               <th>Firm</th>
               <th>Status</th>
+              <th>Credits</th>
               <th className="num">Leads this month</th>
               <th className="num">All time</th>
               <th>Price, cap and details</th>
@@ -49,7 +51,7 @@ export default async function FirmsPage() {
           <tbody>
             {firms.length === 0 ? (
               <tr>
-                <td colSpan={6} className="muted">No firms yet. Share your /unete link in your outreach, or add one below.</td>
+                <td colSpan={7} className="muted">No firms yet. Share your /unete link in your outreach, or add one below.</td>
               </tr>
             ) : null}
             {firms.map((f) => (
@@ -65,6 +67,17 @@ export default async function FirmsPage() {
                   <div className="small muted">Joined {new Date(f.created_at).toISOString().slice(0, 10)}</div>
                 </td>
                 <td><span className={`pill ${statusClass[f.status]}`}>{f.status}</span></td>
+                <td style={{ minWidth: 150 }}>
+                  <b style={{ fontSize: 20 }} className={f.credits === 0 ? "muted" : undefined}>{f.credits}</b>
+                  <form action={adjustCredits} className="stack" style={{ gap: 6, marginTop: 6 }}>
+                    <input type="hidden" name="id" value={f.id} />
+                    <input id={`delta-${f.id}`} name="delta" type="number" step="1" placeholder="+5 or -2" aria-label="Credits to add or remove" required />
+                    <input id={`note-${f.id}`} name="note" type="text" placeholder="Reason (optional)" aria-label="Reason" />
+                    <div>
+                      <button className="ghost small" type="submit">Adjust</button>
+                    </div>
+                  </form>
+                </td>
                 <td className="num">
                   {f.month_count}
                   {f.monthly_cap !== null ? <span className="muted"> / {f.monthly_cap}</span> : null}
@@ -137,7 +150,7 @@ export default async function FirmsPage() {
           <button type="submit">Add as active</button>
         </div>
       </form>
-      <p className="small muted">Firms you add here start active straight away and get no welcome email.</p>
+      <p className="small muted">Firms you add here start active straight away with their free sign-up credits, and get no welcome email.</p>
     </>
   );
 }

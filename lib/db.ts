@@ -9,7 +9,9 @@ export function sql(): Sql {
   if (!globalForSql.__sql) {
     const url = env("DATABASE_URL");
     const local = /@(localhost|127\.0\.0\.1)[:/]/.test(url);
-    globalForSql.__sql = postgres(url, { ssl: local ? false : "require", max: local ? 1 : 5, idle_timeout: 20 });
+    // prepare: false because Supabase's transaction pooler (port 6543), the connection string
+    // Vercel must use, doesn't support prepared statements. It costs nothing noticeable here.
+    globalForSql.__sql = postgres(url, { ssl: local ? false : "require", max: local ? 1 : 5, idle_timeout: 20, prepare: false });
   }
   return globalForSql.__sql;
 }
@@ -82,6 +84,60 @@ export function ensureSchema(): Promise<void> {
         );
         create index if not exists deliveries_firm_created on deliveries (firm_id, created_at);
         create index if not exists leads_created on leads (created_at desc);
+
+        -- Prepaid credits. firms.credits is the live balance; credit_ledger records every change.
+        alter table firms add column if not exists credits integer not null default 0 check (credits >= 0);
+        create table if not exists purchases (
+          id uuid primary key default gen_random_uuid(),
+          firm_id uuid not null references firms(id) on delete cascade,
+          credits integer not null check (credits > 0),
+          unit_price_cents integer not null,
+          net_cents integer not null,
+          vat_cents integer not null default 0,
+          total_cents integer not null,
+          status text not null default 'pending' check (status in ('pending','paid','failed','expired')),
+          stripe_session_id text unique,
+          stripe_payment_intent text not null default '',
+          paid_at timestamptz,
+          invoiced_at timestamptz,
+          created_at timestamptz not null default now()
+        );
+        create index if not exists purchases_firm_created on purchases (firm_id, created_at desc);
+        create table if not exists credit_ledger (
+          id uuid primary key default gen_random_uuid(),
+          firm_id uuid not null references firms(id) on delete cascade,
+          delta integer not null,
+          kind text not null check (kind in ('signup_bonus','purchase','lead','refund','adjustment')),
+          delivery_id uuid references deliveries(id) on delete set null,
+          purchase_id uuid references purchases(id) on delete set null,
+          note text not null default '',
+          created_at timestamptz not null default now()
+        );
+        -- These make every credit change safe to retry: the same event can never count twice.
+        create unique index if not exists ledger_one_bonus on credit_ledger (firm_id) where kind = 'signup_bonus';
+        create unique index if not exists ledger_one_lead on credit_ledger (delivery_id) where kind = 'lead';
+        create unique index if not exists ledger_one_refund on credit_ledger (delivery_id) where kind = 'refund';
+        create unique index if not exists ledger_one_purchase on credit_ledger (purchase_id) where kind = 'purchase';
+        create index if not exists ledger_firm_created on credit_ledger (firm_id, created_at desc);
+
+        -- One-time sign-in links for the firm dashboard. Only a hash of the token is stored.
+        create table if not exists firm_login_tokens (
+          token_hash text primary key,
+          firm_id uuid not null references firms(id) on delete cascade,
+          expires_at timestamptz not null,
+          used_at timestamptz,
+          created_at timestamptz not null default now()
+        );
+
+        -- Supabase publishes every table in "public" through its REST API. Row level security with
+        -- no policies closes that door; this app connects as the tables' owner, which isn't affected.
+        alter table firms enable row level security;
+        alter table leads enable row level security;
+        alter table deliveries enable row level security;
+        alter table statements enable row level security;
+        alter table purchases enable row level security;
+        alter table credit_ledger enable row level security;
+        alter table firm_login_tokens enable row level security;
       `);
     })().catch((e) => {
       globalForSql.__schema = undefined;
@@ -107,6 +163,7 @@ export type Firm = {
   status: "pending" | "active" | "paused" | "rejected";
   price_cents: number;
   monthly_cap: number | null;
+  credits: number;
   last_assigned_at: Date | null;
   approved_at: Date | null;
   created_at: Date;
@@ -127,6 +184,22 @@ export type Lead = {
   sellable: boolean;
   reason: string;
   source: string;
+  created_at: Date;
+};
+
+export type Purchase = {
+  id: string;
+  firm_id: string;
+  credits: number;
+  unit_price_cents: number;
+  net_cents: number;
+  vat_cents: number;
+  total_cents: number;
+  status: "pending" | "paid" | "failed" | "expired";
+  stripe_session_id: string | null;
+  stripe_payment_intent: string;
+  paid_at: Date | null;
+  invoiced_at: Date | null;
   created_at: Date;
 };
 

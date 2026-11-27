@@ -7,10 +7,10 @@ const d = (s: string) => new Date(s);
 test("never-assigned firms go first, then the longest-waiting", () => {
   const picked = pickFirms(
     [
-      { id: "a", createdAt: d("2026-01-01"), lastAssignedAt: d("2026-11-10"), monthCount: 0, monthlyCap: null },
-      { id: "b", createdAt: d("2026-01-02"), lastAssignedAt: d("2026-11-01"), monthCount: 0, monthlyCap: null },
-      { id: "c", createdAt: d("2026-01-03"), lastAssignedAt: null, monthCount: 0, monthlyCap: null },
-      { id: "e", createdAt: d("2026-01-05"), lastAssignedAt: d("2026-11-11"), monthCount: 0, monthlyCap: null },
+      { id: "a", createdAt: d("2026-01-01"), lastAssignedAt: d("2026-11-10"), monthCount: 0, monthlyCap: null, credits: 99 },
+      { id: "b", createdAt: d("2026-01-02"), lastAssignedAt: d("2026-11-01"), monthCount: 0, monthlyCap: null, credits: 99 },
+      { id: "c", createdAt: d("2026-01-03"), lastAssignedAt: null, monthCount: 0, monthlyCap: null, credits: 99 },
+      { id: "e", createdAt: d("2026-01-05"), lastAssignedAt: d("2026-11-11"), monthCount: 0, monthlyCap: null, credits: 99 },
     ],
     3,
   );
@@ -19,14 +19,14 @@ test("never-assigned firms go first, then the longest-waiting", () => {
 
 test("firms at their monthly cap are skipped", () => {
   const picked = pickFirms([
-    { id: "full", createdAt: d("2026-01-01"), lastAssignedAt: null, monthCount: 10, monthlyCap: 10 },
-    { id: "open", createdAt: d("2026-01-02"), lastAssignedAt: d("2026-11-01"), monthCount: 9, monthlyCap: 10 },
+    { id: "full", createdAt: d("2026-01-01"), lastAssignedAt: null, monthCount: 10, monthlyCap: 10, credits: 99 },
+    { id: "open", createdAt: d("2026-01-02"), lastAssignedAt: d("2026-11-01"), monthCount: 9, monthlyCap: 10, credits: 99 },
   ]);
   assert.deepEqual(picked, ["open"]);
 });
 
 test("rotation spreads leads evenly across five firms", () => {
-  const firms = ["a", "b", "c", "d", "e"].map((id, i) => ({ id, createdAt: new Date(2026, 0, i + 1), lastAssignedAt: null as Date | null, monthCount: 0, monthlyCap: null }));
+  const firms = ["a", "b", "c", "d", "e"].map((id, i) => ({ id, createdAt: new Date(2026, 0, i + 1), lastAssignedAt: null as Date | null, monthCount: 0, monthlyCap: null, credits: 99 }));
   const counts: Record<string, number> = {};
   let clock = Date.UTC(2026, 10, 1);
   for (let i = 0; i < 50; i++) {
@@ -43,8 +43,8 @@ test("ties on time fall back to sign-up order, and max limits the result", () =>
   assert.deepEqual(
     pickFirms(
       [
-        { id: "late", createdAt: d("2026-03-01"), lastAssignedAt: null, monthCount: 0, monthlyCap: null },
-        { id: "early", createdAt: d("2026-02-01"), lastAssignedAt: null, monthCount: 0, monthlyCap: null },
+        { id: "late", createdAt: d("2026-03-01"), lastAssignedAt: null, monthCount: 0, monthlyCap: null, credits: 99 },
+        { id: "early", createdAt: d("2026-02-01"), lastAssignedAt: null, monthCount: 0, monthlyCap: null, credits: 99 },
       ],
       1,
     ),

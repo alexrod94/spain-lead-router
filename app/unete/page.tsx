@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { appUrl, DISPUTE_DAYS, LEAD_PRICE_CENTS, MAX_FIRMS_PER_LEAD, money } from "@/lib/config";
+import { appUrl, DISPUTE_DAYS, LEAD_PRICE_CENTS, MAX_FIRMS_PER_LEAD, money, SIGNUP_BONUS_CREDITS } from "@/lib/config";
+import { grantSignupBonus } from "@/lib/credits";
 import { db } from "@/lib/db";
 import { firmReceivedEmail, notifyAdmin, sendMail } from "@/lib/email";
 
@@ -18,12 +19,16 @@ async function signUp(formData: FormData) {
   if (!company || !email.includes("@") || !terms) redirect("/unete?error=1");
 
   const sql = await db();
-  await sql`
-    insert into firms (company, contact_name, email, phone, website, notes)
-    values (${company}, ${contact_name}, ${email}, ${phone}, ${website}, ${notes})
-    on conflict (email) do update set
-      company = excluded.company, contact_name = excluded.contact_name,
-      phone = excluded.phone, website = excluded.website, notes = excluded.notes`;
+  await sql.begin(async (tx) => {
+    const [firm] = await tx<{ id: string }[]>`
+      insert into firms (company, contact_name, email, phone, website, notes)
+      values (${company}, ${contact_name}, ${email}, ${phone}, ${website}, ${notes})
+      on conflict (email) do update set
+        company = excluded.company, contact_name = excluded.contact_name,
+        phone = excluded.phone, website = excluded.website, notes = excluded.notes
+      returning id`;
+    await grantSignupBonus(tx, firm.id); // once per firm, even if they sign up twice
+  });
 
   try {
     await sendMail({ to: email, ...firmReceivedEmail({ company, contact_name }) });
@@ -53,13 +58,15 @@ export default async function JoinPage(props: { searchParams: Promise<{ error?: 
         <h3>Cómo funciona</h3>
         <ul className="clean">
           <li>
-            Pagas solo por lead recibido: <b>{money(LEAD_PRICE_CENTS)}</b>. Sin cuota ni mínimo.
+            Empiezas con <b>{SIGNUP_BONUS_CREDITS} leads gratis</b>.
           </li>
-          <li>Cada lead llega a tu email al momento, con nombre, email, teléfono, ruta de visado, ingresos y plazo.</li>
+          <li>
+            Después compras créditos desde tu panel: 1 crédito = 1 lead, a <b>{money(LEAD_PRICE_CENTS)}</b> cada uno, desde 1 crédito. Sin cuota ni permanencia.
+          </li>
+          <li>Cada lead llega a tu email al momento, con nombre, email, teléfono, ruta de visado, ingresos y plazo. También los tienes todos en tu panel.</li>
           <li>Solo enviamos leads que han dado su consentimiento, encajan en una ruta (nómada digital, no lucrativa o permiso de trabajo) y quieren mudarse en menos de 12 meses.</li>
           <li>Cada lead se comparte con un máximo de {MAX_FIRMS_PER_LEAD} empresas, por turnos.</li>
-          <li>Si los datos de contacto son falsos, lo reportas en {DISPUTE_DAYS} días desde el propio email y no se cobra.</li>
-          <li>El día 1 de cada mes recibes un resumen y después la factura.</li>
+          <li>Si los datos de contacto son falsos, lo reportas en {DISPUTE_DAYS} días y te devolvemos el crédito.</li>
         </ul>
       </div>
 
@@ -99,14 +106,17 @@ export default async function JoinPage(props: { searchParams: Promise<{ error?: 
         <label className="check">
           <input id="terms" name="terms" type="checkbox" required />
           <span>
-            Acepto recibir leads a {money(LEAD_PRICE_CENTS)} cada uno, compartidos con hasta {MAX_FIRMS_PER_LEAD} empresas, facturados a mes vencido.
-            Usaré los datos solo para ofrecer mis servicios a esa persona.
+            Acepto recibir leads compartidos con hasta {MAX_FIRMS_PER_LEAD} empresas, pagados por adelantado con créditos ({money(LEAD_PRICE_CENTS)} por
+            lead) tras los {SIGNUP_BONUS_CREDITS} gratis. Usaré los datos solo para ofrecer mis servicios a esa persona.
           </span>
         </label>
         <div>
           <button type="submit">Quiero recibir leads</button>
         </div>
       </form>
+      <p className="small muted" style={{ marginTop: 16 }}>
+        ¿Ya tienes cuenta? <a href="/panel/login">Entra en tu panel</a>.
+      </p>
     </main>
   );
 }
