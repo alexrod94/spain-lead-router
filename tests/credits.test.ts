@@ -43,3 +43,12 @@ test("Stripe webhook signature: valid, wrong secret, edited body, too old", () =
   assert.equal(verifyStripeSignature(body, null, secret, t * 1000), false);
   assert.equal(verifyStripeSignature(body, `t=${t},v1=deadbeef,v1=${sig}`, secret, t * 1000), true);
 });
+
+test("daily summary unsubscribe link only works for the firm it was made for", async () => {
+  const { signDigestOptOut, verifyDigestOptOut } = await import("../lib/signing");
+  const sig = signDigestOptOut("firm-a", "s3cret");
+  assert.equal(verifyDigestOptOut("firm-a", sig, "s3cret"), true);
+  assert.equal(verifyDigestOptOut("firm-b", sig, "s3cret"), false);
+  assert.equal(verifyDigestOptOut("firm-a", sig, "other-secret"), false);
+  assert.equal(verifyDigestOptOut("firm-a", undefined, "s3cret"), false);
+});

@@ -57,7 +57,7 @@ test("sellable needs consent, a sold route and a timeline within 12 months", () 
   const base = { email: "a@b.com", consent: true, route: "Digital Nomad Visa", timeline: "In 3 to 6 months" };
   assert.deepEqual(sellableCheck(base), { sellable: true, reason: "ok" });
   assert.equal(sellableCheck({ ...base, consent: false }).reason, "no_consent");
-  assert.equal(sellableCheck({ ...base, route: "Needs a closer look" }).reason, "route_not_sold");
+  assert.equal(sellableCheck({ ...base, route: "Needs a closer look" }).sellable, true); // sold too
   assert.equal(sellableCheck({ ...base, route: "EU citizen (no visa)" }).reason, "route_not_sold");
   assert.equal(sellableCheck({ ...base, timeline: "Just exploring for now" }).reason, "timeline_too_far");
   assert.equal(sellableCheck({ ...base, email: "" }).reason, "no_email");
@@ -96,4 +96,9 @@ test("month helpers", () => {
   const { start, end } = monthRange("2026-12");
   assert.equal(start.toISOString(), "2026-12-01T00:00:00.000Z");
   assert.equal(end.toISOString(), "2027-01-01T00:00:00.000Z");
+});
+
+test("consent accepts checkbox values and yes/no choice labels", () => {
+  for (const v of ["Yes", "yes", "true", "on", "Sí", true, "Yes, I'd like a free assessment"]) assert.equal(isTruthy(v), true, String(v));
+  for (const v of ["No", "No thanks, just show my result", "", "yesterday", "nope", undefined, null, false]) assert.equal(isTruthy(v), false, String(v));
 });

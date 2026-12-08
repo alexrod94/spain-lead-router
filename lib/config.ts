@@ -10,6 +10,10 @@ export const LEAD_SOURCE = "el Spain Visa Eligibility Check de Hispanic Nomad";
 export const LEAD_PRICE_CENTS = 3000; // €30 default per lead (each firm can have its own price)
 export const MAX_FIRMS_PER_LEAD = 3; // the quiz consent says "up to three firms"
 export const DISPUTE_DAYS = 7; // firms can report fake contact details within this window
+// Daily summary: sellable leads from the last DIGEST_HOURS that a firm didn't get and that still
+// have room. When a firm buys credits it is sent such leads from the last BACKLOG_DAYS at once.
+export const DIGEST_HOURS = 24;
+export const BACKLOG_DAYS = 7;
 export const CURRENCY = "EUR";
 
 // Prepaid credits: 1 credit = 1 lead, bought at the firm's own price per lead.
@@ -23,7 +27,8 @@ export const VAT_PERCENT = 0;
 // A lead is sold only when the person ticked the consent box AND
 // their result is one of these routes AND they plan to move within 12 months.
 // Values are the route names and option labels in lib/quiz.ts.
-export const SELLABLE_ROUTES = ["Digital Nomad Visa", "Non-Lucrative Visa", "Work permit"];
+// "Needs a closer look" is sold too: these people want help working out their route, which is what firms do.
+export const SELLABLE_ROUTES = ["Digital Nomad Visa", "Non-Lucrative Visa", "Work permit", "Needs a closer look"];
 export const SELLABLE_TIMELINES = ["Within 3 months", "In 3 to 6 months", "In 6 to 12 months"];
 
 // Spanish labels for the firm-facing emails and pages.

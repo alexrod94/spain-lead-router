@@ -5,14 +5,15 @@ Sends every sellable Spain Visa Eligibility Check lead to up to 3 relocation fir
 ## What it does
 
 1. **Leads in.** The Spain Visa Eligibility Check quiz and its landing pages live in Sales Funnel Bot (lead-generation campaigns), not in this app. Each finished quiz is posted to `/api/leads` (see *Sending leads to the app* below). If the sender doesn't say which visa route the person got, the app works it out from the answers (`lib/quiz.ts`).
-2. **Filter.** A lead is sold only if the person ticked consent, got the Digital Nomad, Non-Lucrative or Work permit result, and plans to move within 12 months. Everything else is stored for your stats but not sent.
+2. **Filter.** A lead is sold only if the person agreed to be contacted by firms, got the Digital Nomad, Non-Lucrative, Work permit or "Needs a closer look" result, and plans to move within 12 months. Everything else is stored for your stats but not sent.
 3. **Rotation.** Up to 3 active firms with credits get each lead, and each uses 1 credit. The firm that has waited longest goes first; firms with no credits or at their monthly cap are skipped.
 4. **Email to firms**, in Spanish, with the lead's details and a "report fake details" link valid for 7 days. A firm that uses its last credit gets a "top up" email.
 5. **Firm sign-up** at `/unete`. New firms are approved automatically, start with 5 free credits and get the welcome email with their dashboard link. You (and `SIGNUP_ALERT_EMAIL`) get an alert; **Pause** any firm that isn't a genuine relocation firm.
 6. **Firm dashboard** at `/panel` (Spanish). Firms sign in with a one-time link sent to their email, see all their leads, report fake ones, buy credits (from 1) through Stripe Checkout and see their purchases and credit history.
 7. **Payments.** Stripe tells the app when a payment goes through (`/api/stripe/webhook`); the credits are added and you get an email to send the invoice. You invoice yourself and press **Mark invoiced** in Billing.
 8. **Admin dashboard** at `/admin`: this month's numbers, leads, firms (approve, pause, price, monthly cap, add or remove credits), billing (credit purchases to invoice, leads used per firm, disputes), CSV export.
-9. **Monthly summary.** At 09:00 UTC on the 1st, each firm gets a summary of last month's leads and credits left, and you get the month's credit sales and what's still to invoice.
+9. **Daily summary of missed leads.** Every day at 20:00 UTC, each active firm that missed sellable leads in the last 24 hours that still have room (usually for lack of credits) gets an email with each lead's profile (route, timeline, passport, household, income) but never who they are, and a button to buy credits. When a firm buys credits, it is sent at once the leads from the last 7 days it missed that still have room. Firms can unsubscribe from the email (`/resumen/baja`).
+10. **Monthly summary.** At 09:00 UTC on the 1st, each firm gets a summary of last month's leads and credits left, and you get the month's credit sales and what's still to invoice.
 
 Business rules (price, free credits, VAT at checkout, max firms, dispute window, which routes and timelines are sold) live in `lib/config.ts`. An accepted dispute gives the firm its credit back.
 

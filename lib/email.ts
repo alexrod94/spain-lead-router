@@ -124,14 +124,56 @@ export function outOfCreditsEmail(firm: Firm) {
   };
 }
 
-export function purchaseConfirmedEmail(firm: Firm, purchase: Purchase) {
+export function purchaseConfirmedEmail(firm: Firm, purchase: Purchase, backlog = 0) {
   return {
     subject: `Pago recibido: ${credits(purchase.credits)} · ${BRAND}`,
     html: shell(
       "Pago recibido",
       p(`Hola ${esc(firm.contact_name || firm.company)}, hemos recibido tu pago de <b>${money(purchase.total_cents)}</b> y hemos añadido <b>${credits(purchase.credits)}</b> a tu cuenta.`) +
+        (backlog
+          ? p(`Ya te hemos enviado <b>${backlog} lead${backlog === 1 ? "" : "s"} reciente${backlog === 1 ? "" : "s"}</b> que aún tenía${backlog === 1 ? "" : "n"} plaza: los tienes en tu email y en tu panel.`)
+          : "") +
         p(`Saldo actual: <b>${credits(firm.credits)}</b>. Te enviaremos la factura en los próximos días.`) +
         button("Ver mi panel", `${appUrl()}/panel`),
+    ),
+  };
+}
+
+// Daily summary of leads a firm missed. Shows each lead's profile, never who they are.
+export type DigestLead = { route: string; timeline: string; citizenship: string; household: string; monthly_income: string; income_source: string; created_at: Date };
+
+export function digestEmail(firm: Firm, leads: DigestLead[], optOutUrl: string, backlogDays: number) {
+  const n = leads.length;
+  const ago = (d: Date) => {
+    const h = Math.max(1, Math.round((Date.now() - new Date(d).getTime()) / 3600000));
+    return h < 24 ? `hace ${h} h` : "ayer";
+  };
+  const cards = leads
+    .map(
+      (l) => `<div style="border:1px solid #e5dfd4;border-radius:10px;padding:14px 16px;margin:0 0 10px">
+<p style="margin:0 0 4px;font-size:15px;font-weight:bold;color:#17201f">${esc(es(l.route))}</p>
+<p style="margin:0 0 6px;font-size:14px;color:#17201f">Quiere mudarse ${esc(es(l.timeline))} · ${esc(es(l.household))}</p>
+<p style="margin:0;font-size:13px;color:#5d6967">Pasaporte: ${esc(es(l.citizenship))} · Ingresos: ${esc(es(l.monthly_income))} · ${esc(es(l.income_source))}</p>
+<p style="margin:6px 0 0;font-size:12px;color:#5d6967">Llegó ${ago(l.created_at)} · contacto completo (nombre, email y teléfono) al recibirlo</p>
+</div>`,
+    )
+    .join("");
+  const zero = firm.credits === 0;
+  return {
+    subject: `${n} lead${n === 1 ? "" : "s"} que te has perdido hoy · ${BRAND}`,
+    html: shell(
+      n === 1 ? "Hoy te has perdido 1 lead" : `Hoy te has perdido ${n} leads`,
+      p(
+        `Hola ${esc(firm.contact_name || firm.company)}, hoy ${n === 1 ? "ha llegado este lead" : `han llegado estos ${n} leads`} y no ${
+          n === 1 ? "te ha llegado" : "te han llegado"
+        } a ti${zero ? ", porque no te quedaban créditos" : ""}. ${n === 1 ? "Aún tiene" : "Aún tienen"} plaza: cada lead se comparte con un máximo de 3 empresas.`,
+      ) +
+        cards +
+        p(
+          `<b>Si compras créditos ahora, te los enviamos al momento</b> con todos los datos de contacto, mientras sigan teniendo plaza (válido para leads de los últimos ${backlogDays} días). 1 crédito = 1 lead, a ${money(firm.price_cents)}.`,
+        ) +
+        button("Comprar créditos", `${appUrl()}/panel#creditos`) +
+        `<p style="font-size:12px;line-height:1.5;color:#5d6967;margin:18px 0 0">Recibes este resumen porque tu empresa está registrada en ${esc(BRAND)}. <a href="${esc(optOutUrl)}" style="color:#5d6967">No quiero recibir más resúmenes</a>.</p>`,
     ),
   };
 }

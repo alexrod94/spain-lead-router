@@ -1,5 +1,5 @@
 import { randomBytes } from "crypto";
-import { appUrl, es, MAX_FIRMS_PER_LEAD } from "./config";
+import { appUrl, BACKLOG_DAYS, es, MAX_FIRMS_PER_LEAD } from "./config";
 import { applyCredit } from "./credits";
 import { db, type Firm, type Lead } from "./db";
 import { leadEmail, notifyAdmin, outOfCreditsEmail, sendMail } from "./email";
@@ -40,6 +40,7 @@ export async function routeLead(leadId: string): Promise<string[]> {
   const { start, end } = monthRange(monthKey());
 
   const assigned = await sql.begin(async (tx) => {
+    await tx`select id from leads where id = ${leadId} for update`; // one writer per lead at a time
     const already = await tx<{ firm_id: string }[]>`select firm_id from deliveries where lead_id = ${leadId}`;
     const exclude = new Set(already.map((r) => r.firm_id));
     const slots = MAX_FIRMS_PER_LEAD - already.length;
@@ -152,4 +153,58 @@ export async function sendQueued(deliveryIds: string[]): Promise<void> {
       }
     }),
   );
+}
+
+// Sends a firm the recent sellable leads it missed that still have room (each lead goes to at
+// most MAX_FIRMS_PER_LEAD firms), newest first, using its credits and respecting its monthly cap.
+// Runs right after the firm buys credits, so the leads its daily summary showed are really
+// there to buy. Returns how many it sent.
+export async function deliverBacklogToFirm(firmId: string): Promise<number> {
+  const sql = await db();
+  const { start, end } = monthRange(monthKey());
+  const since = new Date(Date.now() - BACKLOG_DAYS * 24 * 60 * 60 * 1000);
+
+  const deliveryIds = await sql.begin(async (tx) => {
+    const [firm] = await tx<(Firm & { month_count: number })[]>`
+      select f.*, (
+        select count(*)::int from deliveries d
+        where d.firm_id = f.id and d.status in ('queued','sent','disputed','failed')
+          and d.created_at >= ${start} and d.created_at < ${end}
+      ) as month_count
+      from firms f where f.id = ${firmId} and f.status = 'active'
+      for update`;
+    if (!firm) return [] as string[];
+    let budget = firm.credits;
+    if (firm.monthly_cap !== null) budget = Math.min(budget, firm.monthly_cap - firm.month_count);
+    if (budget <= 0) return [] as string[];
+
+    // skip locked: a lead being routed right now is left alone rather than waited for.
+    const leads = await tx<{ id: string }[]>`
+      select l.id from leads l
+      where l.sellable and l.created_at >= ${since}
+        and not exists (select 1 from deliveries d where d.lead_id = l.id and d.firm_id = ${firmId})
+        and (select count(*) from deliveries d where d.lead_id = l.id) < ${MAX_FIRMS_PER_LEAD}
+      order by l.created_at desc
+      limit ${budget}
+      for update of l skip locked`;
+
+    const ids: string[] = [];
+    for (const l of leads) {
+      const [{ n }] = await tx<{ n: number }[]>`select count(*)::int as n from deliveries where lead_id = ${l.id}`;
+      if (n >= MAX_FIRMS_PER_LEAD) continue;
+      const token = randomBytes(18).toString("base64url");
+      const [d] = await tx<{ id: string }[]>`
+        insert into deliveries (lead_id, firm_id, price_cents, status, dispute_token)
+        values (${l.id}, ${firmId}, ${firm.price_cents}, 'queued', ${token})
+        on conflict (lead_id, firm_id) do nothing
+        returning id`;
+      if (!d) continue;
+      await applyCredit(tx, { firmId, delta: -1, kind: "lead", deliveryId: d.id });
+      ids.push(d.id);
+    }
+    return ids;
+  });
+
+  await sendQueued(deliveryIds);
+  return deliveryIds.length;
 }

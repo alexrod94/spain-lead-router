@@ -138,6 +138,17 @@ export function ensureSchema(): Promise<void> {
         alter table purchases enable row level security;
         alter table credit_ledger enable row level security;
         alter table firm_login_tokens enable row level security;
+
+        -- Daily summary of leads a firm missed (usually for lack of credits).
+        alter table firms add column if not exists daily_digest boolean not null default true;
+        create table if not exists firm_digests (
+          firm_id uuid not null references firms(id) on delete cascade,
+          day date not null,
+          lead_count integer not null,
+          sent_at timestamptz not null default now(),
+          primary key (firm_id, day)
+        );
+        alter table firm_digests enable row level security;
       `);
     })().catch((e) => {
       globalForSql.__schema = undefined;
@@ -163,6 +174,7 @@ export type Firm = {
   status: "pending" | "active" | "paused" | "rejected";
   price_cents: number;
   monthly_cap: number | null;
+  daily_digest: boolean;
   credits: number;
   last_assigned_at: Date | null;
   approved_at: Date | null;

@@ -47,3 +47,12 @@ export function verifyStripeSignature(
   const expected = hmac(secret, `${t}.${payload}`);
   return sigs.some((s) => same(s, expected));
 }
+
+// Unsubscribe link for the daily summary: proves the link was made for this firm.
+export function signDigestOptOut(firmId: string, secret: string): string {
+  return hmac(secret, `digest-off:${firmId}`).slice(0, 32);
+}
+
+export function verifyDigestOptOut(firmId: string, sig: string | undefined, secret: string): boolean {
+  return !!firmId && !!sig && same(sig, signDigestOptOut(firmId, secret));
+}

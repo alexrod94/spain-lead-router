@@ -2,6 +2,7 @@ import { appUrl, CURRENCY, env, MAX_CREDITS_PER_PURCHASE, MIN_CREDITS_PER_PURCHA
 import { applyCredit } from "./credits";
 import { db, type Firm, type Purchase } from "./db";
 import { notifyAdmin, purchaseConfirmedEmail, sendMail } from "./email";
+import { deliverBacklogToFirm } from "./leads";
 
 export function quote(unitPriceCents: number, credits: number) {
   const net = unitPriceCents * credits;
@@ -81,9 +82,17 @@ export async function fulfillPurchase(purchaseId: string, sessionId: string, pay
   });
   if (!result) return;
 
-  const { p, firm } = result;
+  const { p } = result;
+  // Leads it missed recently and that still have room go out now, with the new credits.
+  let backlog = 0;
   try {
-    await sendMail({ to: firm.email, ...purchaseConfirmedEmail(firm, p) });
+    backlog = await deliverBacklogToFirm(p.firm_id);
+  } catch (e) {
+    console.error("backlog delivery failed", e);
+  }
+  const [firm] = await sql<Firm[]>`select * from firms where id = ${p.firm_id}`;
+  try {
+    await sendMail({ to: firm.email, ...purchaseConfirmedEmail(firm, p, backlog) });
   } catch (e) {
     console.error("purchase email failed", e);
   }
@@ -92,8 +101,9 @@ export async function fulfillPurchase(purchaseId: string, sessionId: string, pay
     [
       `${firm.company} · ${firm.email}`,
       `${p.credits} credits × ${money(p.unit_price_cents)} = ${money(p.net_cents)}${p.vat_cents ? ` + VAT ${money(p.vat_cents)}` : ""}. Paid: <b>${money(p.total_cents)}</b>.`,
+      backlog ? `${backlog} recent lead${backlog === 1 ? " it had missed was" : "s it had missed were"} sent to it straight away.` : "",
       `They now have ${firm.credits} credits. Send them the invoice, then press Mark invoiced.`,
-    ],
+    ].filter(Boolean),
     { label: "Open billing", href: `${appUrl()}/admin/billing` },
   );
 }

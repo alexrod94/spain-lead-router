@@ -99,8 +99,8 @@ export default async function JoinPage(props: { searchParams: Promise<{ error?: 
         </li>
         <li>
           <span>
-            <b>Solo leads que encajan:</b> han dado su consentimiento, tienen una ruta clara (nómada digital, no lucrativa o permiso de trabajo) y quieren
-            mudarse en menos de 12 meses.
+            <b>Solo leads que encajan:</b> han pedido expresamente que les contacte una empresa de reubicación y quieren mudarse en menos de 12 meses.
+            Cada lead llega con su ruta probable de visado (nómada digital, no lucrativa, permiso de trabajo o «pendiente de valorar»).
           </span>
         </li>
         <li>

@@ -18,9 +18,11 @@ export type LeadInput = {
 
 const str = (v: unknown): string => (v === null || v === undefined ? "" : String(v).trim());
 
+// Accepts checkbox values ("Yes", "true", "on") and choice labels that start with yes
+// ("Yes, I'd like a free assessment"). "No thanks…" and anything else is false.
 export function isTruthy(v: unknown): boolean {
   if (v === true) return true;
-  return /^(yes|true|1|on|s[ií]|checked|ticked)$/i.test(str(v));
+  return /^(yes|true|1|on|s[ií]|checked|ticked)(?![\p{L}\p{N}])/iu.test(str(v));
 }
 
 // The lead source may send the route it showed ("outcome" or "route"). If it doesn't, or sends
