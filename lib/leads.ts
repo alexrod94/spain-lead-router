@@ -35,7 +35,10 @@ export async function intakeLead(body: Record<string, unknown>): Promise<IntakeR
 }
 
 // Picks up to 3 firms in rotation, records the deliveries, then emails each firm.
-export async function routeLead(leadId: string): Promise<string[]> {
+// gift: the lead costs the firms no credit (and firms with no credits can get it too);
+// quiet: don't email the admin when no firm can take it (bulk sends report once instead).
+export async function routeLead(leadId: string, opts: { gift?: boolean; quiet?: boolean } = {}): Promise<string[]> {
+  const gift = !!opts.gift;
   const sql = await db();
   const { start, end } = monthRange(monthKey());
 
@@ -54,7 +57,7 @@ export async function routeLead(leadId: string): Promise<string[]> {
         where d.firm_id = f.id and d.status in ('queued','sent','disputed','failed')
           and d.created_at >= ${start} and d.created_at < ${end}
       ) as month_count
-      from firms f where f.status = 'active' and f.credits > 0
+      from firms f where f.status = 'active' and (f.credits > 0 or ${gift})
       order by f.id
       for update`;
 
@@ -67,7 +70,7 @@ export async function routeLead(leadId: string): Promise<string[]> {
           lastAssignedAt: f.last_assigned_at ? new Date(f.last_assigned_at) : null,
           monthCount: f.month_count,
           monthlyCap: f.monthly_cap,
-          credits: f.credits,
+          credits: gift ? 1 : f.credits, // a gift doesn't need a credit
         })),
       slots,
     );
@@ -82,17 +85,19 @@ export async function routeLead(leadId: string): Promise<string[]> {
       const firm = firms.find((f) => f.id === firmId)!;
       const token = randomBytes(18).toString("base64url");
       const [d] = await tx<{ id: string }[]>`
-        insert into deliveries (lead_id, firm_id, price_cents, status, dispute_token)
-        values (${leadId}, ${firmId}, ${firm.price_cents}, 'queued', ${token})
+        insert into deliveries (lead_id, firm_id, price_cents, status, dispute_token, gift)
+        values (${leadId}, ${firmId}, ${gift ? 0 : firm.price_cents}, 'queued', ${token}, ${gift})
         returning id`;
-      await applyCredit(tx, { firmId, delta: -1, kind: "lead", deliveryId: d.id });
+      // A gift still gets a ledger row (0 credits) so the firm's history shows it.
+      await applyCredit(tx, { firmId, delta: gift ? 0 : -1, kind: "lead", deliveryId: d.id, note: gift ? "Lead de regalo" : "" });
       await tx`update firms set last_assigned_at = ${new Date(stamp++)} where id = ${firmId}`;
-      out.push({ firm_id: firmId, delivery_id: d.id, token, price: firm.price_cents, credits_left: firm.credits - 1 });
+      out.push({ firm_id: firmId, delivery_id: d.id, token, price: firm.price_cents, credits_left: gift ? firm.credits : firm.credits - 1 });
     }
     return out;
   });
 
   if (assigned.length === 0) {
+    if (opts.quiet) return [];
     const [lead] = await sql<Lead[]>`select * from leads where id = ${leadId}`;
     if (lead) {
       await notifyAdmin(
@@ -108,7 +113,7 @@ export async function routeLead(leadId: string): Promise<string[]> {
   }
 
   await sendQueued(assigned.map((a) => a.delivery_id));
-  await warnOutOfCredits(assigned.filter((a) => a.credits_left === 0).map((a) => a.firm_id));
+  if (!gift) await warnOutOfCredits(assigned.filter((a) => a.credits_left === 0).map((a) => a.firm_id));
   return assigned.map((a) => a.firm_id);
 }
 
@@ -131,8 +136,8 @@ async function warnOutOfCredits(firmIds: string[]): Promise<void> {
 export async function sendQueued(deliveryIds: string[]): Promise<void> {
   if (deliveryIds.length === 0) return;
   const sql = await db();
-  const rows = await sql<{ delivery_id: string; token: string; price_cents: number; firm: Firm; lead: Lead }[]>`
-    select d.id as delivery_id, d.dispute_token as token, d.price_cents,
+  const rows = await sql<{ delivery_id: string; token: string; price_cents: number; gift: boolean; firm: Firm; lead: Lead }[]>`
+    select d.id as delivery_id, d.dispute_token as token, d.price_cents, d.gift,
            to_jsonb(f.*) as firm, to_jsonb(l.*) as lead
     from deliveries d join firms f on f.id = d.firm_id join leads l on l.id = d.lead_id
     where d.id in ${sql(deliveryIds)}`;
@@ -140,7 +145,7 @@ export async function sendQueued(deliveryIds: string[]): Promise<void> {
   await Promise.all(
     rows.map(async (r) => {
       try {
-        const { subject, html } = leadEmail(r.firm, r.lead, r.token);
+        const { subject, html } = leadEmail(r.firm, r.lead, r.token, false, r.gift);
         const { id } = await sendMail({ to: r.firm.email, subject, html, replyTo: process.env.ADMIN_EMAIL });
         await sql`update deliveries set status = 'sent', email_id = ${id}, error = '' where id = ${r.delivery_id}`;
       } catch (e) {
@@ -207,4 +212,24 @@ export async function deliverBacklogToFirm(firmId: string): Promise<number> {
 
   await sendQueued(deliveryIds);
   return deliveryIds.length;
+}
+
+// Sends every sellable lead that still has room to firms, in rotation. Leads older than
+// BACKLOG_DAYS go as gifts (no credits used); newer ones use credits as usual. Oldest first.
+export async function deliverAllPending(): Promise<{ leads: number; paid: number; gifts: number; stuck: number }> {
+  const sql = await db();
+  const giftBefore = new Date(Date.now() - BACKLOG_DAYS * 24 * 60 * 60 * 1000);
+  const pending = await sql<{ id: string; created_at: Date }[]>`
+    select l.id, l.created_at from leads l
+    where l.sellable and (select count(*) from deliveries d where d.lead_id = l.id) < ${MAX_FIRMS_PER_LEAD}
+    order by l.created_at`;
+  let paid = 0, gifts = 0, stuck = 0;
+  for (const l of pending) {
+    const gift = new Date(l.created_at) < giftBefore;
+    const sent = await routeLead(l.id, { gift, quiet: true });
+    if (sent.length === 0) stuck++;
+    if (gift) gifts += sent.length;
+    else paid += sent.length;
+  }
+  return { leads: pending.length, paid, gifts, stuck };
 }

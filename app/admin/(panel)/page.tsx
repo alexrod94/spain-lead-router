@@ -1,17 +1,22 @@
 import Link from "next/link";
-import { appUrl, money } from "@/lib/config";
+import { appUrl, BACKLOG_DAYS, MAX_FIRMS_PER_LEAD, money } from "@/lib/config";
 import { purchaseTotals } from "@/lib/billing";
 import { db } from "@/lib/db";
 import { monthKey, monthRange } from "@/lib/routing";
-import { sendTestEmail } from "../actions";
+import { deliverPendingAction, sendTestEmail } from "../actions";
 
 export const dynamic = "force-dynamic";
 
-export default async function Overview(props: { searchParams: Promise<{ test?: string }> }) {
+export default async function Overview(props: { searchParams: Promise<{ test?: string; sent?: string }> }) {
   const searchParams = await props.searchParams;
   const sql = await db();
   const month = monthKey();
   const { start, end } = monthRange(month);
+  const [pend] = await sql<{ total: number; old: number }[]>`
+    select count(*)::int as total,
+      count(*) filter (where created_at < now() - make_interval(days => ${BACKLOG_DAYS}))::int as old
+    from leads l
+    where l.sellable and (select count(*) from deliveries d where d.lead_id = l.id) < ${MAX_FIRMS_PER_LEAD}`;
   const [l] = await sql<{ total: number; consented: number; sellable: number; undelivered: number }[]>`
     select count(*)::int as total,
       count(*) filter (where consent)::int as consented,
@@ -41,10 +46,18 @@ export default async function Overview(props: { searchParams: Promise<{ test?: s
           {f.pending} firm{f.pending > 1 ? "s are" : " is"} waiting for approval. <Link href="/admin/firms">Review firms</Link>
         </p>
       ) : null}
-      {l.undelivered > 0 ? (
-        <p className="notice">
-          {l.undelivered} sellable lead{l.undelivered > 1 ? "s have" : " has"} not been sent to any firm. <Link href="/admin/leads">Open leads</Link>
-        </p>
+      {searchParams.sent ? <p className="notice good">{searchParams.sent}</p> : null}
+      {pend.total > 0 ? (
+        <div className="notice">
+          <p style={{ margin: "0 0 8px" }}>
+            {pend.total} sellable lead{pend.total > 1 ? "s" : ""} can still go to more firms (each lead goes to up to {MAX_FIRMS_PER_LEAD}).
+            {pend.old > 0 ? ` ${pend.old} ${pend.old > 1 ? "are" : "is"} older than ${BACKLOG_DAYS} days and will go as a gift, using no credits.` : ""}{" "}
+            <Link href="/admin/leads">Open leads</Link>
+          </p>
+          <form action={deliverPendingAction}>
+            <button className="small" type="submit">Send them to firms now</button>
+          </form>
+        </div>
       ) : null}
       {t.uninvoiced > 0 ? (
         <p className="notice">

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { appUrl, DISPUTE_DAYS, LEAD_SOURCE, LEAD_PRICE_CENTS, MAX_FIRMS_PER_LEAD, money, SIGNUP_BONUS_CREDITS } from "@/lib/config";
 import { grantSignupBonus } from "@/lib/credits";
+import { deliverBacklogToFirm } from "@/lib/leads";
 import { db, type Firm } from "@/lib/db";
 import { firmApprovedEmail, firmReceivedEmail, notifyAdmin, sendMail } from "@/lib/email";
 import { BrandBar } from "../brand";
@@ -54,6 +55,14 @@ async function signUp(formData: FormData) {
     { label: "Open firms", href: `${appUrl()}/admin/firms` },
     process.env.SIGNUP_ALERT_EMAIL,
   );
+  // A new firm's free credits go straight to the recent leads it can still get.
+  if (active) {
+    try {
+      await deliverBacklogToFirm(firm.id);
+    } catch (e) {
+      console.error("backlog after sign-up failed", e);
+    }
+  }
   redirect(active ? "/unete/gracias" : "/unete/gracias?revision=1");
 }
 

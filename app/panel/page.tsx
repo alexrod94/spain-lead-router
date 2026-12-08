@@ -263,7 +263,7 @@ export default async function FirmPanel(props: { searchParams: Promise<{ pago?: 
             {ledger.map((m, i) => (
               <tr key={i}>
                 <td className="small">{day(m.created_at)}</td>
-                <td className="small">{m.kind === "adjustment" && m.note ? m.note : ledgerLabel[m.kind] ?? m.kind}</td>
+                <td className="small">{(m.kind === "adjustment" || m.kind === "lead") && m.note ? m.note : ledgerLabel[m.kind] ?? m.kind}</td>
                 <td className="num">{m.delta > 0 ? `+${m.delta}` : m.delta}</td>
               </tr>
             ))}

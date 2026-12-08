@@ -149,6 +149,9 @@ export function ensureSchema(): Promise<void> {
           primary key (firm_id, day)
         );
         alter table firm_digests enable row level security;
+
+        -- A gift delivery is a lead sent without using a credit (e.g. older leads sent as a bonus).
+        alter table deliveries add column if not exists gift boolean not null default false;
       `);
     })().catch((e) => {
       globalForSql.__schema = undefined;

@@ -6,7 +6,7 @@ import { login, logout, requireAdmin } from "@/lib/auth";
 import { applyCredit, grantSignupBonus } from "@/lib/credits";
 import { db, type Firm, type Lead } from "@/lib/db";
 import { firmApprovedEmail, leadEmail, sendMail } from "@/lib/email";
-import { routeLead, sendQueued } from "@/lib/leads";
+import { deliverAllPending, deliverBacklogToFirm, routeLead, sendQueued } from "@/lib/leads";
 import { sendMonthlyStatements } from "@/lib/statements";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -91,7 +91,20 @@ export async function adjustCredits(formData: FormData) {
     if (safe === 0) return;
     await applyCredit(tx, { firmId: id, delta: safe, kind: "adjustment", note: s(formData, "note") || "Ajuste manual" });
   });
+  // New credits pick up the recent leads this firm missed that still have room.
+  if (delta > 0) await deliverBacklogToFirm(id);
   revalidatePath("/admin/firms");
+}
+
+// Sends every sellable lead that still has room; leads older than BACKLOG_DAYS go as gifts.
+export async function deliverPendingAction() {
+  await requireAdmin();
+  const r = await deliverAllPending();
+  revalidatePath("/admin");
+  revalidatePath("/admin/leads");
+  revalidatePath("/admin/firms");
+  const msg = `Sent ${r.paid + r.gifts} lead email${r.paid + r.gifts === 1 ? "" : "s"} for ${r.leads} lead${r.leads === 1 ? "" : "s"}: ${r.paid} using credits, ${r.gifts} as gifts.${r.stuck ? ` ${r.stuck} found no firm with credits and room.` : ""}`;
+  redirect(`/admin?sent=${encodeURIComponent(msg)}`);
 }
 
 export async function deliverLead(formData: FormData) {

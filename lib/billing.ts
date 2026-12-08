@@ -19,8 +19,8 @@ export async function monthSummary(month: string): Promise<FirmMonth[]> {
     emailed_at: Date | null; invoiced_at: Date | null; paid_at: Date | null; has_statement: boolean;
   })[]>`
     select f.*,
-      coalesce(sum(case when d.status in ('sent','failed') then 1 else 0 end), 0)::int as billable,
-      coalesce(sum(case when d.status in ('sent','failed') then d.price_cents else 0 end), 0)::int as amount_cents,
+      coalesce(sum(case when d.status in ('sent','failed') and not d.gift then 1 else 0 end), 0)::int as billable,
+      coalesce(sum(case when d.status in ('sent','failed') and not d.gift then d.price_cents else 0 end), 0)::int as amount_cents,
       coalesce(sum(case when d.status = 'disputed' then 1 else 0 end), 0)::int as disputed,
       coalesce(sum(case when d.status = 'credited' then 1 else 0 end), 0)::int as credited,
       s.emailed_at, s.invoiced_at, s.paid_at, (s.id is not null) as has_statement

@@ -47,8 +47,8 @@ function button(label: string, href: string): string {
 const p = (html: string) => `<p style="font-size:15px;line-height:1.5;margin:0 0 12px">${html}</p>`;
 const credits = (n: number) => `${n} crédito${n === 1 ? "" : "s"}`;
 
-export function leadEmail(firm: Firm, lead: Lead, disputeToken: string, test = false) {
-  const subject = `${test ? "[PRUEBA] " : ""}Nuevo lead: ${es(lead.route)}, mudanza ${es(lead.timeline)}`;
+export function leadEmail(firm: Firm, lead: Lead, disputeToken: string, test = false, gift = false) {
+  const subject = `${test ? "[PRUEBA] " : ""}${gift ? "Lead de regalo" : "Nuevo lead"}: ${es(lead.route)}, mudanza ${es(lead.timeline)}`;
   const phoneLink = lead.phone ? `tel:${lead.phone.replace(/[^+\d]/g, "")}` : undefined;
   const html = shell(
     `Nuevo lead para ${firm.company}`,
@@ -65,7 +65,7 @@ ${row("Quién se muda", es(lead.household))}
 ${row("Cuándo quiere mudarse", es(lead.timeline))}
 </table>
 <p style="font-size:14px;line-height:1.5;margin:0 0 10px"><b>Consejo:</b> los leads que reciben respuesta en las primeras horas convierten mucho mejor. Este lead se ha enviado como máximo a 3 empresas.</p>
-<p style="font-size:14px;line-height:1.5;margin:0 0 10px">Este lead ha usado 1 crédito. Tienes todos tus leads y tu saldo en <a href="${appUrl()}/panel" style="color:#0f5f5c">tu panel</a>.</p>
+<p style="font-size:14px;line-height:1.5;margin:0 0 10px">${gift ? "<b>Este lead es un regalo: no ha usado ningún crédito.</b> Es de hace unas semanas, así que conviene contactar cuanto antes." : "Este lead ha usado 1 crédito."} Tienes todos tus leads y tu saldo en <a href="${appUrl()}/panel" style="color:#0f5f5c">tu panel</a>.</p>
 <p style="font-size:14px;line-height:1.5;margin:0">¿Los datos de contacto son falsos? Avísanos en los próximos ${DISPUTE_DAYS} días y te devolvemos el crédito: <a href="${appUrl()}/disputa/${disputeToken}" style="color:#0f5f5c">reportar datos falsos</a>.</p>`,
   );
   return { subject, html };
