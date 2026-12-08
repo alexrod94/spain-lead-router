@@ -1,7 +1,7 @@
-import { appUrl, BRAND, BRAND_LINE, COMPANY, DISPUTE_DAYS, env, es, money, SIGNUP_BONUS_CREDITS } from "./config";
+import { appUrl, BRAND, COMPANY, DISPUTE_DAYS, env, es, money, SIGNUP_BONUS_CREDITS } from "./config";
 import type { Firm, Lead, Purchase } from "./db";
 
-type Mail = { to: string; subject: string; html: string; replyTo?: string };
+type Mail = { to: string | string[]; subject: string; html: string; replyTo?: string };
 
 export async function sendMail({ to, subject, html, replyTo }: Mail): Promise<{ id: string }> {
   const res = await fetch("https://api.resend.com/emails", {
@@ -9,7 +9,7 @@ export async function sendMail({ to, subject, html, replyTo }: Mail): Promise<{ 
     headers: { Authorization: `Bearer ${env("RESEND_API_KEY")}`, "Content-Type": "application/json" },
     body: JSON.stringify({
       from: env("EMAIL_FROM"),
-      to: [to],
+      to: Array.isArray(to) ? to : [to],
       subject,
       html,
       reply_to: replyTo ?? process.env.ADMIN_EMAIL,
@@ -24,24 +24,24 @@ const esc = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 function shell(title: string, body: string): string {
-  return `<!doctype html><html><body style="margin:0;background:#f4f1ec;font-family:Arial,Helvetica,sans-serif;color:#1a1a1a">
+  return `<!doctype html><html><body style="margin:0;background:#f6f3ee;font-family:Inter,-apple-system,'Segoe UI',Arial,Helvetica,sans-serif;color:#17201f">
 <div style="max-width:600px;margin:0 auto;padding:24px 16px">
-<div style="background:#ffffff;border-radius:10px;padding:28px 24px;border:1px solid #e6e0d6">
-<p style="margin:0 0 6px;font-size:12px;letter-spacing:1.5px;text-transform:uppercase;color:#b0121b;font-weight:bold">${esc(BRAND_LINE)}</p>
+<div style="background:#ffffff;border-radius:12px;padding:28px 24px;border:1px solid #e5dfd4">
+<table role="presentation" style="border-collapse:collapse;margin:0 0 18px"><tr><td style="background:#0f5f5c;border-radius:8px;width:30px;height:30px;text-align:center;vertical-align:middle;color:#ffffff;font-weight:bold;font-size:13px">LR</td><td style="padding-left:10px;font-size:14px;line-height:1.2"><b style="color:#17201f">${esc(BRAND)}</b><br><span style="color:#5d6967;font-size:12px">by ${esc(COMPANY)}</span></td></tr></table>
 <h1 style="margin:0 0 18px;font-size:22px;line-height:1.25">${esc(title)}</h1>
 ${body}
 </div>
-<p style="font-size:12px;color:#6b665e;margin:16px 4px">${esc(COMPANY)} · ${esc(process.env.ADMIN_EMAIL ?? "")}</p>
+<p style="font-size:12px;color:#5d6967;margin:16px 4px">${esc(COMPANY)} · ${esc(process.env.ADMIN_EMAIL ?? "")}</p>
 </div></body></html>`;
 }
 
 function row(label: string, value: string, link?: string): string {
-  const v = link ? `<a href="${esc(link)}" style="color:#b0121b">${esc(value)}</a>` : esc(value || "—");
-  return `<tr><td style="padding:8px 10px;border-bottom:1px solid #eee;color:#6b665e;font-size:14px;width:42%">${esc(label)}</td><td style="padding:8px 10px;border-bottom:1px solid #eee;font-size:15px;font-weight:bold">${v}</td></tr>`;
+  const v = link ? `<a href="${esc(link)}" style="color:#0f5f5c">${esc(value)}</a>` : esc(value || "—");
+  return `<tr><td style="padding:8px 10px;border-bottom:1px solid #eee;color:#5d6967;font-size:14px;width:42%">${esc(label)}</td><td style="padding:8px 10px;border-bottom:1px solid #eee;font-size:15px;font-weight:bold">${v}</td></tr>`;
 }
 
 function button(label: string, href: string): string {
-  return `<p style="margin:18px 0"><a href="${esc(href)}" style="display:inline-block;background:#b0121b;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 18px;border-radius:8px">${esc(label)}</a></p>`;
+  return `<p style="margin:18px 0"><a href="${esc(href)}" style="display:inline-block;background:#0f5f5c;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 18px;border-radius:8px">${esc(label)}</a></p>`;
 }
 
 const p = (html: string) => `<p style="font-size:15px;line-height:1.5;margin:0 0 12px">${html}</p>`;
@@ -65,8 +65,8 @@ ${row("Quién se muda", es(lead.household))}
 ${row("Cuándo quiere mudarse", es(lead.timeline))}
 </table>
 <p style="font-size:14px;line-height:1.5;margin:0 0 10px"><b>Consejo:</b> los leads que reciben respuesta en las primeras horas convierten mucho mejor. Este lead se ha enviado como máximo a 3 empresas.</p>
-<p style="font-size:14px;line-height:1.5;margin:0 0 10px">Este lead ha usado 1 crédito. Tienes todos tus leads y tu saldo en <a href="${appUrl()}/panel" style="color:#b0121b">tu panel</a>.</p>
-<p style="font-size:14px;line-height:1.5;margin:0">¿Los datos de contacto son falsos? Avísanos en los próximos ${DISPUTE_DAYS} días y te devolvemos el crédito: <a href="${appUrl()}/disputa/${disputeToken}" style="color:#b0121b">reportar datos falsos</a>.</p>`,
+<p style="font-size:14px;line-height:1.5;margin:0 0 10px">Este lead ha usado 1 crédito. Tienes todos tus leads y tu saldo en <a href="${appUrl()}/panel" style="color:#0f5f5c">tu panel</a>.</p>
+<p style="font-size:14px;line-height:1.5;margin:0">¿Los datos de contacto son falsos? Avísanos en los próximos ${DISPUTE_DAYS} días y te devolvemos el crédito: <a href="${appUrl()}/disputa/${disputeToken}" style="color:#0f5f5c">reportar datos falsos</a>.</p>`,
   );
   return { subject, html };
 }
@@ -107,7 +107,7 @@ export function loginLinkEmail(firm: Firm, link: string, minutes: number) {
       "Entra en tu panel",
       p(`Hola ${esc(firm.contact_name || firm.company)}, pulsa el botón para entrar en tu panel. El enlace sirve una sola vez y caduca en ${minutes} minutos.`) +
         button("Entrar en mi panel", link) +
-        `<p style="font-size:13px;line-height:1.5;color:#6b665e;margin:0">Si no has pedido este enlace, ignora este email.</p>`,
+        `<p style="font-size:13px;line-height:1.5;color:#5d6967;margin:0">Si no has pedido este enlace, ignora este email.</p>`,
     ),
   };
 }
@@ -149,7 +149,7 @@ export function statementEmail(firm: Firm, monthLabel: string, rows: { date: Dat
       `Tu resumen de ${monthLabel}`,
       p(`Hola ${esc(firm.contact_name || firm.company)}, estos son los ${rows.length} leads que recibiste en ${monthLabel}. Los leads reportados como falsos y aceptados no aparecen.`) +
         `<table style="width:100%;border-collapse:collapse;margin:8px 0 14px">
-<tr><th style="text-align:left;padding:6px 8px;font-size:12px;color:#6b665e">Fecha</th><th style="text-align:left;padding:6px 8px;font-size:12px;color:#6b665e">Lead</th><th style="text-align:left;padding:6px 8px;font-size:12px;color:#6b665e">Ruta</th></tr>
+<tr><th style="text-align:left;padding:6px 8px;font-size:12px;color:#5d6967">Fecha</th><th style="text-align:left;padding:6px 8px;font-size:12px;color:#5d6967">Lead</th><th style="text-align:left;padding:6px 8px;font-size:12px;color:#5d6967">Ruta</th></tr>
 ${lines}
 </table>` +
         p(`Te quedan <b>${credits(firm.credits)}</b>.`) +
@@ -164,14 +164,15 @@ export function adminEmail(subject: string, lines: string[], link?: { label: str
     html: shell(
       subject,
       lines.map((l) => `<p style="font-size:15px;line-height:1.5;margin:0 0 10px">${l}</p>`).join("") +
-        (link ? `<p><a href="${esc(link.href)}" style="color:#b0121b;font-weight:bold">${esc(link.label)}</a></p>` : ""),
+        (link ? `<p><a href="${esc(link.href)}" style="color:#0f5f5c;font-weight:bold">${esc(link.label)}</a></p>` : ""),
     ),
   };
 }
 
-export async function notifyAdmin(subject: string, lines: string[], link?: { label: string; href: string }) {
-  const to = process.env.ADMIN_EMAIL;
-  if (!to) return;
+// Alerts go to ADMIN_EMAIL; alsoTo adds more people (e.g. SIGNUP_ALERT_EMAIL for new firms).
+export async function notifyAdmin(subject: string, lines: string[], link?: { label: string; href: string }, alsoTo?: string) {
+  const to = [...new Set([process.env.ADMIN_EMAIL, alsoTo].map((x) => x?.trim()).filter((x): x is string => !!x))];
+  if (to.length === 0) return;
   try {
     await sendMail({ to, ...adminEmail(subject, lines, link) });
   } catch (e) {

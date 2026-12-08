@@ -8,7 +8,7 @@ Sends every sellable Spain Visa Eligibility Check lead to up to 3 relocation fir
 2. **Filter.** A lead is sold only if the person ticked consent, got the Digital Nomad, Non-Lucrative or Work permit result, and plans to move within 12 months. Everything else is stored for your stats but not sent.
 3. **Rotation.** Up to 3 active firms with credits get each lead, and each uses 1 credit. The firm that has waited longest goes first; firms with no credits or at their monthly cap are skipped.
 4. **Email to firms**, in Spanish, with the lead's details and a "report fake details" link valid for 7 days. A firm that uses its last credit gets a "top up" email.
-5. **Firm sign-up** at `/unete`. Every new firm starts with 5 free credits. You approve firms in the dashboard; they get a welcome email.
+5. **Firm sign-up** at `/unete`. New firms are approved automatically, start with 5 free credits and get the welcome email with their dashboard link. You (and `SIGNUP_ALERT_EMAIL`) get an alert; **Pause** any firm that isn't a genuine relocation firm.
 6. **Firm dashboard** at `/panel` (Spanish). Firms sign in with a one-time link sent to their email, see all their leads, report fake ones, buy credits (from 1) through Stripe Checkout and see their purchases and credit history.
 7. **Payments.** Stripe tells the app when a payment goes through (`/api/stripe/webhook`); the credits are added and you get an email to send the invoice. You invoice yourself and press **Mark invoiced** in Billing.
 8. **Admin dashboard** at `/admin`: this month's numbers, leads, firms (approve, pause, price, monthly cap, add or remove credits), billing (credit purchases to invoice, leads used per firm, disputes), CSV export.
@@ -39,6 +39,7 @@ In Vercel → Project → Settings → Environment Variables, add:
 | `RESEND_API_KEY` | the key from Resend |
 | `EMAIL_FROM` | `Lead Router by Areia Consulting <leads@send.areiaconsulting.com>` |
 | `ADMIN_EMAIL` | `info@areiaconsulting.com` (your alerts, and where firms' replies go) |
+| `SIGNUP_ALERT_EMAIL` | optional: another address told about every new firm sign-up |
 | `ADMIN_PASSWORD` | a password you choose for /admin |
 | `AUTH_SECRET` | (given to you separately) |
 | `LEAD_WEBHOOK_SECRET` | (given to you separately); Sales Funnel Bot sends it with every lead |
@@ -99,7 +100,7 @@ The answer options are the `options` in `lib/quiz.ts` (the original Pinball word
 Responses: `401` wrong or missing secret; `200 {"status":"stored", "sellable":…, "deliveredTo":[…]}`; `200 {"status":"duplicate"}` when the same person sends the same answers on the same day (so retries are safe); `500` on a server error, which the sender should retry.
 
 ## Day to day
-- New firm signs up → you get an email → press **Approve** in Firms.
+- New firm signs up → it's live straight away and you get an email → check it's a real relocation firm, otherwise press **Pause** in Firms.
 - A firm buys credits → you get an email → send the invoice → press **Mark invoiced** in Billing.
 - A lead qualifies but no firm has credits and room → you get an email → approve a firm, add credits or raise a cap, then press **Deliver** on the lead.
 - A firm reports fake details → you get an email → **Refund credit** or **Reject** in Billing.

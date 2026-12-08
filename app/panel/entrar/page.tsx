@@ -1,4 +1,5 @@
-import { BRAND, BRAND_LINE } from "@/lib/config";
+import { BRAND } from "@/lib/config";
+import { BrandBar } from "../../brand";
 import { confirmSignIn } from "../actions";
 
 export const dynamic = "force-dynamic";
@@ -10,18 +11,21 @@ export default async function ConfirmSignIn(props: { searchParams: Promise<{ t?:
   const { t } = await props.searchParams;
   return (
     <main className="wrap narrow">
-      <p className="kicker">{BRAND_LINE}</p>
+      <BrandBar href="/panel/login" />
+      <div className="auth">
       <h1>Entrar en tu panel</h1>
       {t ? (
         <form action={confirmSignIn} className="card">
           <input type="hidden" name="t" value={t} />
-          <button type="submit">Entrar</button>
+          <p>Pulsa el botón para entrar en tu panel.</p>
+          <button className="big" type="submit">Entrar</button>
         </form>
       ) : (
         <p className="notice">
           Falta el código de acceso. <a href="/panel/login">Pide un enlace nuevo</a>.
         </p>
       )}
+      </div>
     </main>
   );
 }

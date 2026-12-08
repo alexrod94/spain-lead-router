@@ -4,6 +4,7 @@ import { requireFirm } from "@/lib/firm-auth";
 import { monthKey, monthRange } from "@/lib/routing";
 import { buyCredits, signOut } from "./actions";
 import { BuyCredits } from "./buy-credits";
+import { BrandBar } from "../brand";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: `Mi panel · ${BRAND}` };
@@ -78,19 +79,22 @@ export default async function FirmPanel(props: { searchParams: Promise<{ pago?: 
 
   return (
     <main className="wrap">
-      <nav className="admin">
-        <b style={{ marginRight: 8 }}>{firm.company}</b>
-        <a href="#leads">Leads</a>
-        <a href="#creditos">Comprar créditos</a>
-        <a href="#compras">Compras</a>
-        <span className="spacer" />
-        <form action={signOut}>
-          <button className="ghost small" type="submit">Salir</button>
-        </form>
-      </nav>
+      <BrandBar
+        href="/panel"
+        right={
+          <>
+            <span className="who">
+              <b>{firm.company}</b>
+            </span>
+            <form action={signOut}>
+              <button className="ghost small" type="submit">Salir</button>
+            </form>
+          </>
+        }
+      />
 
       {pago === "ok" ? (
-        <p className="notice">¡Pago recibido! Los créditos se añaden en cuanto Stripe lo confirma, normalmente en segundos. Recarga la página si aún no los ves.</p>
+        <p className="notice good">¡Pago recibido! Los créditos se añaden en cuanto Stripe lo confirma, normalmente en segundos. Recarga la página si aún no los ves.</p>
       ) : null}
       {pago === "cancelado" ? <p className="notice">Has cancelado el pago. No se te ha cobrado nada.</p> : null}
       {pago === "error" ? <p className="notice">No hemos podido abrir el pago. Inténtalo de nuevo en un momento o responde a cualquiera de nuestros emails.</p> : null}
@@ -109,10 +113,13 @@ export default async function FirmPanel(props: { searchParams: Promise<{ pago?: 
         </p>
       ) : null}
 
-      <div className="grid">
-        <div className="stat">
-          <b>{firm.credits}</b>
-          <span>Créditos disponibles</span>
+      <div className="balance">
+        <div className="stat hero">
+          <div>
+            <b>{firm.credits}</b>
+            <span>{firm.credits === 1 ? "Crédito disponible" : "Créditos disponibles"}</span>
+          </div>
+          <a className="btn" href="#creditos">Comprar créditos</a>
         </div>
         <div className="stat">
           <b>{counts.month}</b>
@@ -134,7 +141,7 @@ export default async function FirmPanel(props: { searchParams: Promise<{ pago?: 
         en {DISPUTE_DAYS} días y te devolvemos el crédito.
       </p>
       <div className="table-wrap">
-        <table>
+        <table className="stacked">
           <thead>
             <tr>
               <th>Fecha</th>
@@ -152,9 +159,9 @@ export default async function FirmPanel(props: { searchParams: Promise<{ pago?: 
             ) : null}
             {leads.map((l) => (
               <tr key={l.delivery_id}>
-                <td className="small" style={{ whiteSpace: "nowrap" }}>{day(l.created_at)}</td>
-                <td>
-                  <b>{l.name || "Sin nombre"}</b>
+                <td className="small muted first" style={{ whiteSpace: "nowrap" }}>{day(l.created_at)}</td>
+                <td className="contact">
+                  <span className="lead-name">{l.name || "Sin nombre"}</span>
                   <div className="small">
                     <a href={`mailto:${l.email}`}>{l.email}</a>
                   </div>
@@ -164,18 +171,18 @@ export default async function FirmPanel(props: { searchParams: Promise<{ pago?: 
                     </div>
                   ) : null}
                 </td>
-                <td className="small">
+                <td className="small" data-label="Caso">
                   <b>{es(l.route)}</b>
                   <div>Mudanza {es(l.timeline)}</div>
                   <div className="muted">{es(l.citizenship)}</div>
                 </td>
-                <td className="small">
+                <td className="small" data-label="Situación">
                   <div>{es(l.income_source)}</div>
                   <div className="muted">
                     {es(l.monthly_income)} · {es(l.household)}
                   </div>
                 </td>
-                <td>
+                <td data-label="Estado">
                   <span className={`pill ${leadStatus[l.status].cls}`}>{leadStatus[l.status].label}</span>
                   {(l.status === "sent" || l.status === "failed") && withinWindow(l.created_at) ? (
                     <div className="small" style={{ marginTop: 6 }}>

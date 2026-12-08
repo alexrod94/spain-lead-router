@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { appUrl, BRAND_LINE, DISPUTE_DAYS, es } from "@/lib/config";
+import { appUrl, DISPUTE_DAYS, es } from "@/lib/config";
+import { BrandBar } from "../../brand";
 import { db } from "@/lib/db";
 import { notifyAdmin } from "@/lib/email";
 
@@ -65,7 +66,7 @@ export default async function DisputePage(props: { params: Promise<{ token: stri
   const open = row.status === "sent" && withinWindow(row.created_at);
   return (
     <main className="wrap narrow">
-      <p className="kicker">{BRAND_LINE}</p>
+      <BrandBar href="/panel" />
       <h1>Reportar datos falsos</h1>
       <p className="small"><a href="/panel">← Volver a mi panel</a></p>
       <p>
@@ -74,7 +75,7 @@ export default async function DisputePage(props: { params: Promise<{ token: stri
       </p>
 
       {searchParams.ok || row.status === "disputed" ? (
-        <p className="notice">Recibido. Lo revisamos en un máximo de 48 horas y, si los datos son falsos, te devolvemos el crédito.</p>
+        <p className="notice good">Recibido. Lo revisamos en un máximo de 48 horas y, si los datos son falsos, te devolvemos el crédito.</p>
       ) : row.status === "credited" ? (
         <p className="notice">Este lead está anulado y te hemos devuelto el crédito.</p>
       ) : !open ? (

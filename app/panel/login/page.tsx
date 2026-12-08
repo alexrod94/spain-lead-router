@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
-import { BRAND, BRAND_LINE } from "@/lib/config";
+import { BRAND } from "@/lib/config";
+import { BrandBar } from "../../brand";
 import { currentFirm } from "@/lib/firm-auth";
 import { requestLink } from "../actions";
 
@@ -11,10 +12,11 @@ export default async function FirmLogin(props: { searchParams: Promise<{ enviado
   if (await currentFirm()) redirect("/panel");
   return (
     <main className="wrap narrow">
-      <p className="kicker">{BRAND_LINE}</p>
+      <BrandBar href="/panel/login" />
+      <div className="auth">
       <h1>Entra en tu panel</h1>
       {q.enviado ? (
-        <p className="notice">
+        <p className="notice good">
           Si ese email tiene una cuenta, te acabamos de enviar un enlace de acceso. Revisa tu bandeja de entrada (y la de spam). El enlace caduca en 30
           minutos.
         </p>
@@ -33,6 +35,7 @@ export default async function FirmLogin(props: { searchParams: Promise<{ enviado
       <p className="small muted" style={{ marginTop: 16 }}>
         ¿Aún no tienes cuenta? <a href="/unete">Apúntate</a> y empieza con leads gratis.
       </p>
+      </div>
     </main>
   );
 }
