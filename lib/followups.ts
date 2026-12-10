@@ -8,6 +8,8 @@ import { signDigestOptOut } from "./signing";
 
 export const FOLLOWUP_SENDER = "Alex Puerta";
 export const BOOKING_URL = "https://tidycal.com/alexrod94/reunion-30-minutos";
+// Replies to follow-ups go to both inboxes.
+export const FOLLOWUP_EXTRA_REPLY_TO = "info@nomtaxconsulting.com";
 
 export type Followup = {
   step: number;
@@ -147,7 +149,8 @@ export async function sendFollowups(now = new Date()) {
     if (!claimed) continue;
     const optOut = `${appUrl()}/resumen/baja?f=${f.id}&s=${signDigestOptOut(f.id, env("AUTH_SECRET"))}`;
     try {
-      await sendMail({ to: f.email, fromName: FOLLOWUP_SENDER, ...followupEmail(due, f, optOut) });
+      const replyTo = [process.env.ADMIN_EMAIL, FOLLOWUP_EXTRA_REPLY_TO].filter((a): a is string => !!a);
+      await sendMail({ to: f.email, fromName: FOLLOWUP_SENDER, replyTo, ...followupEmail(due, f, optOut) });
       sent.push(`${f.company}: email ${due.step}`);
     } catch (e) {
       await sql`delete from firm_followups where firm_id = ${f.id} and step = ${due.step}`; // retry tomorrow

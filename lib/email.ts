@@ -1,7 +1,7 @@
 import { appUrl, BRAND, COMPANY, DISPUTE_DAYS, env, es, money, SIGNUP_BONUS_CREDITS } from "./config";
 import type { Firm, Lead, Purchase } from "./db";
 
-type Mail = { to: string | string[]; subject: string; html: string; text?: string; replyTo?: string; fromName?: string };
+type Mail = { to: string | string[]; subject: string; html: string; text?: string; replyTo?: string | string[]; fromName?: string };
 
 // "Name <address>" from EMAIL_FROM, with the name swapped when a personal sender is wanted.
 export function fromWithName(emailFrom: string, name?: string): string {
