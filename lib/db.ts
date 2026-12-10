@@ -150,6 +150,15 @@ export function ensureSchema(): Promise<void> {
         );
         alter table firm_digests enable row level security;
 
+        -- Follow-up emails after a firm's trial (its first 5 leads): one row per email sent.
+        create table if not exists firm_followups (
+          firm_id uuid not null references firms(id) on delete cascade,
+          step integer not null,
+          sent_at timestamptz not null default now(),
+          primary key (firm_id, step)
+        );
+        alter table firm_followups enable row level security;
+
         -- A gift delivery is a lead sent without using a credit (e.g. older leads sent as a bonus).
         alter table deliveries add column if not exists gift boolean not null default false;
       `);

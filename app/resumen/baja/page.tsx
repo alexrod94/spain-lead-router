@@ -5,7 +5,7 @@ import { verifyDigestOptOut } from "@/lib/signing";
 import { BrandBar } from "../../brand";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Resumen diario · Lead Router" };
+export const metadata = { title: "Darse de baja · Lead Router" };
 
 async function optOut(formData: FormData) {
   "use server";
@@ -25,18 +25,18 @@ export default async function DigestOptOut(props: { searchParams: Promise<{ f?: 
     <main className="wrap narrow">
       <BrandBar href="/panel" />
       <div className="auth">
-        <h1>Resumen diario de leads</h1>
+        <h1>Emails de seguimiento y resumen</h1>
         {q.ok ? (
-          <p className="notice good">Hecho. Ya no recibirás el resumen diario. Seguirás recibiendo los leads que te lleguen y los avisos de tu cuenta.</p>
+          <p className="notice good">Hecho. Ya no recibirás el resumen diario ni emails de seguimiento. Seguirás recibiendo los leads que te lleguen y los avisos de tu cuenta.</p>
         ) : q.error || !q.f || !q.s ? (
           <p className="notice">Este enlace no es válido. Si quieres dejar de recibir el resumen, responde a cualquiera de nuestros emails.</p>
         ) : (
           <form action={optOut} className="card stack">
             <input type="hidden" name="f" value={q.f} />
             <input type="hidden" name="s" value={q.s} />
-            <p>¿Quieres dejar de recibir el email diario con los leads que te has perdido?</p>
+            <p>¿Quieres dejar de recibir el resumen diario de leads y los emails de seguimiento?</p>
             <div>
-              <button type="submit">Dejar de recibir el resumen</button>
+              <button type="submit">Darme de baja</button>
             </div>
           </form>
         )}

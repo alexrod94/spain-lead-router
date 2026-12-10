@@ -1,17 +1,25 @@
 import { appUrl, BRAND, COMPANY, DISPUTE_DAYS, env, es, money, SIGNUP_BONUS_CREDITS } from "./config";
 import type { Firm, Lead, Purchase } from "./db";
 
-type Mail = { to: string | string[]; subject: string; html: string; replyTo?: string };
+type Mail = { to: string | string[]; subject: string; html: string; text?: string; replyTo?: string; fromName?: string };
 
-export async function sendMail({ to, subject, html, replyTo }: Mail): Promise<{ id: string }> {
+// "Name <address>" from EMAIL_FROM, with the name swapped when a personal sender is wanted.
+export function fromWithName(emailFrom: string, name?: string): string {
+  if (!name) return emailFrom;
+  const addr = emailFrom.match(/<([^>]+)>/)?.[1] ?? emailFrom.trim();
+  return `${name.replace(/[<>"]/g, "")} <${addr}>`;
+}
+
+export async function sendMail({ to, subject, html, text, replyTo, fromName }: Mail): Promise<{ id: string }> {
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: { Authorization: `Bearer ${env("RESEND_API_KEY")}`, "Content-Type": "application/json" },
     body: JSON.stringify({
-      from: env("EMAIL_FROM"),
+      from: fromWithName(env("EMAIL_FROM"), fromName),
       to: Array.isArray(to) ? to : [to],
       subject,
       html,
+      ...(text ? { text } : {}),
       reply_to: replyTo ?? process.env.ADMIN_EMAIL,
     }),
   });
