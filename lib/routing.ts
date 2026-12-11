@@ -49,7 +49,8 @@ export function normalizeLead(body: Record<string, unknown>): LeadInput {
     household: str(body.household),
     timeline: str(body.timeline),
     route: resolveRoute(body),
-    consent: isTruthy(body.consent),
+    // The quiz asks consent in one of three wordings (generic, NLV, DNV); only the one shown is filled.
+    consent: [body.consent, body.consent_nlv, body.consent_dnv].some(isTruthy),
     source: str(body.utm_content ?? body.source),
   };
 }

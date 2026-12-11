@@ -233,3 +233,34 @@ export async function deliverAllPending(): Promise<{ leads: number; paid: number
   }
   return { leads: pending.length, paid, gifts, stuck };
 }
+
+export type ConsentUpdateResult =
+  | { status: "no_match" }
+  | { status: "already"; leadId: string }
+  | { status: "updated"; leadId: string; sellable: boolean; reason: string; deliveredTo: string[] };
+
+// Someone said "no" in the quiz, then asked for the free case check from their result page.
+// Their lead is already stored: turn consent on, add the phone if given, and route it if it now qualifies.
+export async function grantConsentLater(body: Record<string, unknown>): Promise<ConsentUpdateResult> {
+  const sql = await db();
+  const email = String(body.email ?? "").trim().toLowerCase();
+  const phone = String(body.phone ?? "").trim();
+  if (!email.includes("@")) return { status: "no_match" };
+
+  const [lead] = await sql<Lead[]>`
+    select * from leads where lower(email) = ${email} and created_at > now() - interval '30 days'
+    order by created_at desc limit 1`;
+  if (!lead) return { status: "no_match" };
+  if (lead.consent) return { status: "already", leadId: lead.id };
+
+  const { sellable, reason } = sellableCheck({ ...lead, consent: true });
+  const [updated] = await sql<{ id: string }[]>`
+    update leads set consent = true, sellable = ${sellable}, reason = ${reason},
+                     phone = coalesce(nullif(${phone}, ''), phone)
+    where id = ${lead.id} and not consent
+    returning id`;
+  if (!updated) return { status: "already", leadId: lead.id };
+
+  const deliveredTo = sellable ? await routeLead(lead.id) : [];
+  return { status: "updated", leadId: lead.id, sellable, reason, deliveredTo };
+}
