@@ -241,14 +241,18 @@ export type ConsentUpdateResult =
 
 // Someone said "no" in the quiz, then asked for the free case check from their result page.
 // Their lead is already stored: turn consent on, add the phone if given, and route it if it now qualifies.
-export async function grantConsentLater(body: Record<string, unknown>): Promise<ConsentUpdateResult> {
+// Only recent leads qualify, so an old email address can't be signed up by someone else much later.
+export const LATE_CONSENT_DAYS = 14;
+
+export async function grantConsentLater(body: { email?: unknown; phone?: unknown }): Promise<ConsentUpdateResult> {
   const sql = await db();
   const email = String(body.email ?? "").trim().toLowerCase();
-  const phone = String(body.phone ?? "").trim();
+  const phone = String(body.phone ?? "").trim().slice(0, 30);
   if (!email.includes("@")) return { status: "no_match" };
 
   const [lead] = await sql<Lead[]>`
-    select * from leads where lower(email) = ${email} and created_at > now() - interval '30 days'
+    select * from leads where lower(email) = ${email}
+      and created_at > now() - ${`${LATE_CONSENT_DAYS} days`}::interval
     order by created_at desc limit 1`;
   if (!lead) return { status: "no_match" };
   if (lead.consent) return { status: "already", leadId: lead.id };
