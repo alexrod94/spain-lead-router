@@ -17,7 +17,7 @@ const reasonLabel: Record<string, string> = {
 };
 
 function statusPill(status: string) {
-  const cls = status === "sent" ? "ok" : status === "failed" || status === "disputed" ? "bad" : status === "credited" ? "muted" : "warn";
+  const cls = status === "sent" ? "ok" : status === "failed" || status === "disputed" ? "bad" : status === "credited" || status === "dismissed" ? "muted" : "warn";
   return <span className={`pill ${cls}`}>{status}</span>;
 }
 

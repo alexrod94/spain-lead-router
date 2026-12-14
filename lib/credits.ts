@@ -3,7 +3,7 @@ import { SIGNUP_BONUS_CREDITS } from "./config";
 
 type Tx = postgres.TransactionSql;
 
-export type CreditKind = "signup_bonus" | "purchase" | "lead" | "refund" | "adjustment";
+export type CreditKind = "signup_bonus" | "purchase" | "lead" | "refund" | "adjustment" | "not_interested";
 
 // The only place a firm's balance changes. Call it inside a transaction.
 // Writes the ledger row first; the unique indexes on credit_ledger make retries a no-op,

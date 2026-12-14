@@ -161,6 +161,27 @@ export function ensureSchema(): Promise<void> {
 
         -- A gift delivery is a lead sent without using a credit (e.g. older leads sent as a bonus).
         alter table deliveries add column if not exists gift boolean not null default false;
+
+        -- Volume discount applied to a purchase (unit_price_cents stays the list price).
+        alter table purchases add column if not exists discount_percent integer not null default 0;
+
+        -- "No interesado": the firm removes a lead from its panel and gets its credit back.
+        alter table deliveries add column if not exists dismissed_at timestamptz;
+        do $$ begin
+          if not exists (select 1 from pg_constraint where conname = 'deliveries_status_check'
+                         and pg_get_constraintdef(oid) like '%dismissed%') then
+            alter table deliveries drop constraint if exists deliveries_status_check;
+            alter table deliveries add constraint deliveries_status_check
+              check (status in ('queued','sent','failed','disputed','credited','dismissed'));
+          end if;
+          if not exists (select 1 from pg_constraint where conname = 'credit_ledger_kind_check'
+                         and pg_get_constraintdef(oid) like '%not_interested%') then
+            alter table credit_ledger drop constraint if exists credit_ledger_kind_check;
+            alter table credit_ledger add constraint credit_ledger_kind_check
+              check (kind in ('signup_bonus','purchase','lead','refund','adjustment','not_interested'));
+          end if;
+        end $$;
+        create unique index if not exists ledger_one_not_interested on credit_ledger (delivery_id) where kind = 'not_interested';
       `);
     })().catch((e) => {
       globalForSql.__schema = undefined;
@@ -216,6 +237,7 @@ export type Purchase = {
   firm_id: string;
   credits: number;
   unit_price_cents: number;
+  discount_percent: number;
   net_cents: number;
   vat_cents: number;
   total_cents: number;
@@ -232,7 +254,7 @@ export type Delivery = {
   lead_id: string;
   firm_id: string;
   price_cents: number;
-  status: "queued" | "sent" | "failed" | "disputed" | "credited";
+  status: "queued" | "sent" | "failed" | "disputed" | "credited" | "dismissed";
   dispute_token: string;
   dispute_reason: string;
   disputed_at: Date | null;

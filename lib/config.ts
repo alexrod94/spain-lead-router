@@ -10,6 +10,7 @@ export const LEAD_SOURCE = "el Spain Visa Eligibility Check de Hispanic Nomad";
 export const LEAD_PRICE_CENTS = 3000; // €30 default per lead (each firm can have its own price)
 export const MAX_FIRMS_PER_LEAD = 3; // the quiz consent says "up to three firms"
 export const DISPUTE_DAYS = 7; // firms can report fake contact details within this window
+export const NOT_INTERESTED_DAYS = 7; // firms can mark a lead "No interesado" and get the credit back within this window
 // Daily summary: sellable leads from the last DIGEST_HOURS that a firm didn't get and that still
 // have room. When a firm buys credits it is sent such leads from the last BACKLOG_DAYS at once.
 export const DIGEST_HOURS = 24;

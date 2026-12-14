@@ -1,5 +1,5 @@
 import { randomBytes } from "crypto";
-import { appUrl, BACKLOG_DAYS, es, MAX_FIRMS_PER_LEAD } from "./config";
+import { appUrl, BACKLOG_DAYS, es, MAX_FIRMS_PER_LEAD, NOT_INTERESTED_DAYS } from "./config";
 import { applyCredit } from "./credits";
 import { db, type Firm, type Lead } from "./db";
 import { leadEmail, notifyAdmin, outOfCreditsEmail, sendMail } from "./email";
@@ -267,4 +267,24 @@ export async function grantConsentLater(body: { email?: unknown; phone?: unknown
 
   const deliveredTo = sellable ? await routeLead(lead.id) : [];
   return { status: "updated", leadId: lead.id, sellable, reason, deliveredTo };
+}
+
+// "No interesado": within NOT_INTERESTED_DAYS of delivery, the firm takes a lead off its panel
+// and gets its credit back.
+// The lead still counts towards its MAX_FIRMS_PER_LEAD (its details were already shared), and
+// a gift lead gives no credit back, since it never used one. Safe to call twice: the second
+// call finds nothing to change. Returns null when this firm can't dismiss that delivery.
+export async function markNotInterested(firmId: string, deliveryId: string): Promise<{ credited: boolean } | null> {
+  const sql = await db();
+  return sql.begin(async (tx) => {
+    const [d] = await tx<{ id: string; gift: boolean }[]>`
+      update deliveries set status = 'dismissed', dismissed_at = now()
+      where id = ${deliveryId} and firm_id = ${firmId} and status in ('sent','failed')
+        and created_at > now() - ${`${NOT_INTERESTED_DAYS} days`}::interval
+      returning id, gift`;
+    if (!d) return null;
+    if (d.gift) return { credited: false };
+    await applyCredit(tx, { firmId, delta: 1, kind: "not_interested", deliveryId: d.id });
+    return { credited: true };
+  });
 }

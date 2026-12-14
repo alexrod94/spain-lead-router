@@ -3,12 +3,7 @@ import { applyCredit } from "./credits";
 import { db, type Firm, type Purchase } from "./db";
 import { notifyAdmin, purchaseConfirmedEmail, sendMail } from "./email";
 import { deliverBacklogToFirm } from "./leads";
-
-export function quote(unitPriceCents: number, credits: number) {
-  const net = unitPriceCents * credits;
-  const vat = Math.round((net * VAT_PERCENT) / 100);
-  return { net, vat, total: net + vat };
-}
+import { quote } from "./pricing";
 
 export function validCreditCount(raw: unknown): number | null {
   const n = Number(raw);
@@ -30,12 +25,12 @@ async function stripe<T>(path: string, params: URLSearchParams): Promise<T> {
 // Records a pending purchase and returns the Stripe Checkout URL to send the firm to.
 // Credits are only added when Stripe confirms the payment (see fulfillPurchase).
 export async function startCheckout(firm: Firm, credits: number): Promise<string> {
-  const { net, vat, total } = quote(firm.price_cents, credits);
+  const { net, vat, total, percent } = quote(firm.price_cents, credits, VAT_PERCENT);
   if (total < 50) throw new Error("Amount below Stripe's minimum charge");
   const sql = await db();
   const [p] = await sql<{ id: string }[]>`
-    insert into purchases (firm_id, credits, unit_price_cents, net_cents, vat_cents, total_cents)
-    values (${firm.id}, ${credits}, ${firm.price_cents}, ${net}, ${vat}, ${total})
+    insert into purchases (firm_id, credits, unit_price_cents, discount_percent, net_cents, vat_cents, total_cents)
+    values (${firm.id}, ${credits}, ${firm.price_cents}, ${percent}, ${net}, ${vat}, ${total})
     returning id`;
 
   const cur = CURRENCY.toLowerCase();
@@ -48,13 +43,20 @@ export async function startCheckout(firm: Firm, credits: number): Promise<string
     "metadata[firm_id]": firm.id,
     "payment_intent_data[metadata][purchase_id]": p.id,
     "payment_intent_data[description]": `${credits} créditos de leads · ${firm.company}`,
-    "line_items[0][quantity]": String(credits),
     "line_items[0][price_data][currency]": cur,
-    "line_items[0][price_data][unit_amount]": String(firm.price_cents),
-    "line_items[0][price_data][product_data][name]": "Crédito de lead (1 crédito = 1 lead)",
     success_url: `${appUrl()}/panel?pago=ok`,
     cancel_url: `${appUrl()}/panel?pago=cancelado`,
   });
+  if (percent > 0) {
+    // The discounted price per credit isn't always a whole cent, so the pack is one line at its exact total.
+    params.set("line_items[0][quantity]", "1");
+    params.set("line_items[0][price_data][unit_amount]", String(net));
+    params.set("line_items[0][price_data][product_data][name]", `${credits} créditos de lead (−${percent}% por volumen)`);
+  } else {
+    params.set("line_items[0][quantity]", String(credits));
+    params.set("line_items[0][price_data][unit_amount]", String(firm.price_cents));
+    params.set("line_items[0][price_data][product_data][name]", "Crédito de lead (1 crédito = 1 lead)");
+  }
   if (vat > 0) {
     params.set("line_items[1][quantity]", "1");
     params.set("line_items[1][price_data][currency]", cur);
@@ -100,7 +102,7 @@ export async function fulfillPurchase(purchaseId: string, sessionId: string, pay
     `${firm.company} bought ${p.credits} credits (${money(p.total_cents)})`,
     [
       `${firm.company} · ${firm.email}`,
-      `${p.credits} credits × ${money(p.unit_price_cents)} = ${money(p.net_cents)}${p.vat_cents ? ` + VAT ${money(p.vat_cents)}` : ""}. Paid: <b>${money(p.total_cents)}</b>.`,
+      `${p.credits} credits × ${money(p.unit_price_cents)}${p.discount_percent ? ` − ${p.discount_percent}% volume discount` : ""} = ${money(p.net_cents)}${p.vat_cents ? ` + VAT ${money(p.vat_cents)}` : ""}. Paid: <b>${money(p.total_cents)}</b>.`,
       backlog ? `${backlog} recent lead${backlog === 1 ? " it had missed was" : "s it had missed were"} sent to it straight away.` : "",
       `They now have ${firm.credits} credits. Send them the invoice, then press Mark invoiced.`,
     ].filter(Boolean),

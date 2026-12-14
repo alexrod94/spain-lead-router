@@ -26,7 +26,7 @@ export async function GET(req: Request) {
       from purchases p join firms f on f.id = p.firm_id
       where p.status = 'paid' and p.paid_at >= ${start} and p.paid_at < ${end}
       order by p.paid_at`;
-    header = ["paid_at", "firm", "firm_email", "credits", "unit_price_eur", "net_eur", "vat_eur", "total_eur", "stripe_payment", "invoiced_at"];
+    header = ["paid_at", "firm", "firm_email", "credits", "unit_price_eur", "discount_percent", "net_eur", "vat_eur", "total_eur", "stripe_payment", "invoiced_at"];
     lines = rows.map((r) =>
       [
         new Date(r.paid_at).toISOString(),
@@ -34,6 +34,7 @@ export async function GET(req: Request) {
         r.firm_email,
         r.credits,
         eur(r.unit_price_cents),
+        r.discount_percent,
         eur(r.net_cents),
         eur(r.vat_cents),
         eur(r.total_cents),

@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { requireFirm, sendLoginLink, signInWithToken, signOutFirm } from "@/lib/firm-auth";
+import { markNotInterested } from "@/lib/leads";
 import { startCheckout, validCreditCount } from "@/lib/purchases";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -36,4 +37,11 @@ export async function buyCredits(formData: FormData) {
     redirect("/panel?pago=error");
   }
   redirect(url);
+}
+
+export async function notInterested(formData: FormData) {
+  const firm = await requireFirm();
+  const id = s(formData, "delivery");
+  const done = /^[0-9a-f-]{36}$/i.test(id) ? await markNotInterested(firm.id, id) : null;
+  redirect(done ? `/panel?descartado=${done.credited ? "credito" : "regalo"}#leads` : "/panel#leads");
 }

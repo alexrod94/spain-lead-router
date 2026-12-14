@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
+import { nextDiscount, quote } from "@/lib/pricing";
 
 const eur = (cents: number) => new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR", maximumFractionDigits: cents % 100 ? 2 : 0 }).format(cents / 100);
 const PACKS = [5, 10, 25];
@@ -26,33 +27,39 @@ export function BuyCredits(props: {
   const [n, setN] = useState(POPULAR);
   const [custom, setCustom] = useState(false);
   const valid = Number.isInteger(n) && n >= props.min && n <= props.max;
-  const net = valid ? n * props.priceCents : 0;
-  const vat = Math.round((net * props.vatPercent) / 100);
+  const q = quote(props.priceCents, valid ? n : 0, props.vatPercent);
+  const { net, vat } = q;
+  const nudge = valid ? nextDiscount(n) : null;
   const vatNote = props.vatPercent ? " + IVA" : "";
 
   return (
     <form action={props.action} className="buy card">
       <div className="packs">
-        {PACKS.map((q) => (
-          <button
-            key={q}
-            type="button"
-            className={`pack${!custom && n === q ? " selected" : ""}`}
-            aria-pressed={!custom && n === q}
-            onClick={() => {
-              setCustom(false);
-              setN(q);
-            }}
-          >
-            {q === POPULAR ? <span className="pack-tag">Más elegido</span> : null}
-            <span className="pack-n">{q}</span>
-            <span className="pack-label">créditos</span>
-            <span className="pack-price">
-              {eur(q * props.priceCents)}
-              {vatNote}
-            </span>
-          </button>
-        ))}
+        {PACKS.map((k) => {
+          const pq = quote(props.priceCents, k, 0);
+          return (
+            <button
+              key={k}
+              type="button"
+              className={`pack${!custom && n === k ? " selected" : ""}`}
+              aria-pressed={!custom && n === k}
+              onClick={() => {
+                setCustom(false);
+                setN(k);
+              }}
+            >
+              {k === POPULAR ? <span className="pack-tag">Más elegido</span> : null}
+              <span className="pack-n">{k}</span>
+              <span className="pack-label">créditos</span>
+              <span className="pack-price">
+                {pq.percent ? <s className="pack-was">{eur(pq.gross)}</s> : null}
+                {eur(pq.net)}
+                {vatNote}
+              </span>
+              {pq.percent ? <span className="pack-save">−{pq.percent}%</span> : null}
+            </button>
+          );
+        })}
         <button
           type="button"
           className={`pack${custom ? " selected" : ""}`}
@@ -92,8 +99,14 @@ export function BuyCredits(props: {
               <span className="muted small">
                 {" "}
                 {n} × {eur(props.priceCents)}
+                {q.percent ? ` − ${q.percent}% (ahorras ${eur(q.discount)})` : ""}
                 {vat ? ` + IVA ${eur(vat)}` : ""}
               </span>
+              {nudge ? (
+                <p className="small" style={{ margin: "4px 0 0" }}>
+                  Con {nudge.min} créditos o más, {nudge.percent}% de descuento.
+                </p>
+              ) : null}
             </>
           ) : (
             <span className="muted">

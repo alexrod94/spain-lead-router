@@ -206,6 +206,8 @@ button.pack.selected { border-color: var(--accent); background: var(--accent-sof
 .pack-label { font-size: 13px; color: var(--muted); }
 .pack-price { margin-top: 6px; font-weight: 650; color: var(--accent); }
 .pack-tag { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+.pack-was { margin-right: 6px; font-weight: 500; color: var(--muted); }
+.pack-save { font-size: 12px; font-weight: 700; color: var(--accent); }
 .custom-n { max-width: 240px; }
 .buy-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-top: 14px; border-top: 1px solid var(--line); }
 .buy-total { font-size: 24px; font-weight: 750; letter-spacing: -0.02em; }

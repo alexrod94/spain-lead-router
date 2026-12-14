@@ -125,7 +125,7 @@ export async function sendFollowups(now = new Date()) {
   >`
     select f.*,
       (select d.created_at from deliveries d
-        where d.firm_id = f.id and not d.gift and d.status <> 'credited'
+        where d.firm_id = f.id and not d.gift and d.status not in ('credited','dismissed')
         order by d.created_at offset ${SIGNUP_BONUS_CREDITS - 1} limit 1) as trial_ended_at,
       coalesce((select array_agg(step) from firm_followups x where x.firm_id = f.id), '{}') as sent_steps,
       exists (select 1 from purchases p where p.firm_id = f.id and p.status = 'paid') as has_purchased

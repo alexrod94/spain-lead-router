@@ -1,10 +1,12 @@
-import { BACKLOG_DAYS, BRAND, DISPUTE_DAYS, es, MAX_CREDITS_PER_PURCHASE, MIN_CREDITS_PER_PURCHASE, money, VAT_PERCENT } from "@/lib/config";
+import { BACKLOG_DAYS, BRAND, DISPUTE_DAYS, NOT_INTERESTED_DAYS, es, MAX_CREDITS_PER_PURCHASE, MIN_CREDITS_PER_PURCHASE, money, VAT_PERCENT } from "@/lib/config";
 import { missedLeadsFor } from "@/lib/digest";
 import { db, type Purchase } from "@/lib/db";
 import { requireFirm } from "@/lib/firm-auth";
+import { VOLUME_DISCOUNTS } from "@/lib/pricing";
 import { monthKey, monthRange } from "@/lib/routing";
-import { buyCredits, signOut } from "./actions";
+import { buyCredits, notInterested, signOut } from "./actions";
 import { BuyCredits } from "./buy-credits";
+import { NotInterested } from "./not-interested";
 import { BrandBar } from "../brand";
 
 export const dynamic = "force-dynamic";
@@ -48,6 +50,7 @@ const ledgerLabel: Record<string, string> = {
   lead: "Lead recibido",
   refund: "Devolución (datos falsos)",
   adjustment: "Ajuste",
+  not_interested: "Lead no interesado (crédito devuelto)",
 };
 
 const FLAGS: Record<string, string> = {
@@ -95,10 +98,11 @@ function Icon({ name }: { name: "mail" | "phone" | "whatsapp" }) {
 }
 
 const day = (d: Date) => new Date(d).toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Madrid" });
-const withinWindow = (d: Date) => Date.now() - new Date(d).getTime() <= DISPUTE_DAYS * 24 * 60 * 60 * 1000;
+const withinDays = (d: Date, days: number) => Date.now() - new Date(d).getTime() <= days * 24 * 60 * 60 * 1000;
+const withinWindow = (d: Date) => withinDays(d, DISPUTE_DAYS);
 
-export default async function FirmPanel(props: { searchParams: Promise<{ pago?: string }> }) {
-  const { pago } = await props.searchParams;
+export default async function FirmPanel(props: { searchParams: Promise<{ pago?: string; descartado?: string }> }) {
+  const { pago, descartado } = await props.searchParams;
   const firm = await requireFirm();
   const sql = await db();
   const { start, end } = monthRange(monthKey());
@@ -109,7 +113,7 @@ export default async function FirmPanel(props: { searchParams: Promise<{ pago?: 
       select d.id as delivery_id, d.status, d.created_at, d.dispute_token, d.gift,
              l.name, l.email, l.phone, l.route, l.timeline, l.citizenship, l.income_source, l.monthly_income, l.household
       from deliveries d join leads l on l.id = d.lead_id
-      where d.firm_id = ${firm.id}
+      where d.firm_id = ${firm.id} and d.status <> 'dismissed'
       order by d.created_at desc limit 200`,
     sql<Purchase[]>`
       select * from purchases
@@ -119,10 +123,10 @@ export default async function FirmPanel(props: { searchParams: Promise<{ pago?: 
       select delta, kind, note, created_at from credit_ledger
       where firm_id = ${firm.id} order by created_at desc limit 30`,
     sql<{ month: number; total: number; fresh: number }[]>`
-      select count(*) filter (where created_at >= ${start} and created_at < ${end} and status <> 'credited')::int as month,
-             count(*) filter (where status <> 'credited')::int as total,
-             count(*) filter (where created_at > now() - interval '48 hours' and status <> 'credited')::int as fresh
-      from deliveries where firm_id = ${firm.id}`,
+      select count(*) filter (where created_at >= ${start} and created_at < ${end})::int as month,
+             count(*)::int as total,
+             count(*) filter (where created_at > now() - interval '48 hours')::int as fresh
+      from deliveries where firm_id = ${firm.id} and status not in ('credited','dismissed')`,
     noCredits ? missedLeadsFor(firm.id, new Date(Date.now() - BACKLOG_DAYS * 24 * 60 * 60 * 1000)) : Promise.resolve([]),
   ]);
   const firstName = (firm.contact_name || "").trim().split(/\s+/)[0];
@@ -146,6 +150,8 @@ export default async function FirmPanel(props: { searchParams: Promise<{ pago?: 
       {pago === "ok" ? (
         <p className="notice good">¡Pago recibido! Los créditos se añaden en cuanto Stripe lo confirma, normalmente en segundos. Recarga la página si aún no los ves.</p>
       ) : null}
+      {descartado === "credito" ? <p className="notice good">Lead quitado de tu panel. Te hemos devuelto 1 crédito.</p> : null}
+      {descartado === "regalo" ? <p className="notice good">Lead quitado de tu panel. Era un regalo, así que no usó ningún crédito.</p> : null}
       {pago === "cancelado" ? <p className="notice">Has cancelado el pago. No se te ha cobrado nada.</p> : null}
       {pago === "error" ? <p className="notice">No hemos podido abrir el pago. Inténtalo de nuevo en un momento o responde a cualquiera de nuestros emails.</p> : null}
       {pago === "cantidad" ? (
@@ -224,8 +230,8 @@ export default async function FirmPanel(props: { searchParams: Promise<{ pago?: 
       <div className="section-head" id="leads">
         <h2>Tus leads</h2>
         <p className="muted small">
-          Los leads que reciben respuesta en las primeras horas convierten mucho mejor. ¿Datos de contacto falsos? Repórtalo en {DISPUTE_DAYS} días
-          y te devolvemos el crédito.
+          Los leads que reciben respuesta en las primeras horas convierten mucho mejor. ¿No le interesa? Pulsa «No interesado» en los primeros{" "}
+          {NOT_INTERESTED_DAYS} días y te devolvemos el crédito. ¿Datos de contacto falsos? Repórtalo en {DISPUTE_DAYS} días.
         </p>
       </div>
       {leads.length === 0 ? (
@@ -293,6 +299,7 @@ export default async function FirmPanel(props: { searchParams: Promise<{ pago?: 
                       Datos falsos
                     </a>
                   ) : null}
+                  {(l.status === "sent" || l.status === "failed") && withinDays(l.created_at, NOT_INTERESTED_DAYS) ? <NotInterested action={notInterested} deliveryId={l.delivery_id} gift={l.gift} /> : null}
                 </div>
               </article>
             );
@@ -304,7 +311,12 @@ export default async function FirmPanel(props: { searchParams: Promise<{ pago?: 
         <h2>Comprar créditos</h2>
         <p className="muted small">
           1 crédito = 1 lead, a {money(firm.price_cents)}
-          {VAT_PERCENT ? " + IVA" : ""}. Desde {MIN_CREDITS_PER_PURCHASE} crédito, sin cuota ni permanencia. Los créditos no caducan.
+          {VAT_PERCENT ? " + IVA" : ""}. Desde {MIN_CREDITS_PER_PURCHASE} crédito, sin cuota ni permanencia. Los créditos no caducan.{" "}
+          {VOLUME_DISCOUNTS.slice()
+            .reverse()
+            .map((t) => `${t.percent}% de descuento desde ${t.min} créditos`)
+            .join(" · ")}
+          .
         </p>
       </div>
       {firm.status === "rejected" ? null : (

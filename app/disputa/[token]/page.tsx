@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { appUrl, DISPUTE_DAYS, es } from "@/lib/config";
+import { appUrl, DISPUTE_DAYS, es, NOT_INTERESTED_DAYS } from "@/lib/config";
 import { BrandBar } from "../../brand";
 import { db } from "@/lib/db";
 import { notifyAdmin } from "@/lib/email";
@@ -78,13 +78,15 @@ export default async function DisputePage(props: { params: Promise<{ token: stri
         <p className="notice good">Recibido. Lo revisamos en un máximo de 48 horas y, si los datos son falsos, te devolvemos el crédito.</p>
       ) : row.status === "credited" ? (
         <p className="notice">Este lead está anulado y te hemos devuelto el crédito.</p>
+      ) : row.status === "dismissed" ? (
+        <p className="notice">Marcaste este lead como no interesado y ya no está en tu panel.</p>
       ) : !open ? (
         <p className="notice">El plazo de {DISPUTE_DAYS} días para reportar este lead ha terminado. Si hay un problema, responde al email del lead.</p>
       ) : (
         <form action={report} className="stack card">
           <input type="hidden" name="token" value={params.token} />
           <p className="small muted">
-            Solo se anulan leads con datos de contacto falsos. Un lead que no responde o no contrata cuenta igualmente, tal como recoge el acuerdo.
+            Aquí se reportan datos de contacto falsos. Si el lead simplemente no está interesado, pulsa «No interesado» en tu panel en los primeros {NOT_INTERESTED_DAYS} días: te devolvemos el crédito al momento.
           </p>
           <label>
             Motivo
