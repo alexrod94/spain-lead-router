@@ -1,5 +1,6 @@
 import postgres from "postgres";
 import { env } from "./config";
+import type { LeadFilters } from "./routing";
 
 type Sql = ReturnType<typeof postgres>;
 
@@ -182,6 +183,11 @@ export function ensureSchema(): Promise<void> {
           end if;
         end $$;
         create unique index if not exists ledger_one_not_interested on credit_ledger (delivery_id) where kind = 'not_interested';
+
+        -- Where in Spain the person wants to live (quiz question added December 2026).
+        alter table leads add column if not exists city text not null default '';
+        -- Which leads a firm wants, e.g. {"city": ["Valencia"]}. Empty = every sellable lead.
+        alter table firms add column if not exists lead_filters jsonb not null default '{}';
       `);
     })().catch((e) => {
       globalForSql.__schema = undefined;
@@ -207,6 +213,7 @@ export type Firm = {
   status: "pending" | "active" | "paused" | "rejected";
   price_cents: number;
   monthly_cap: number | null;
+  lead_filters: LeadFilters;
   daily_digest: boolean;
   credits: number;
   last_assigned_at: Date | null;
@@ -224,6 +231,7 @@ export type Lead = {
   monthly_income: string;
   household: string;
   timeline: string;
+  city: string;
   route: string;
   consent: boolean;
   sellable: boolean;

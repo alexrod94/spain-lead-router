@@ -38,6 +38,26 @@ export const QUESTIONS: Question[] = [
   },
 ];
 
+// Asked after the timeline (added December 2026). Not part of the route logic, and optional for
+// the app: leads from before the question, or from a sender that leaves it out, have no city.
+export const CITY_QUESTION: Question = {
+  key: "city",
+  label: "Where in Spain would you like to live?",
+  description: "Your best guess is fine.",
+  options: [
+    "Madrid",
+    "Barcelona",
+    "Valencia",
+    "Málaga or the Costa del Sol",
+    "Alicante or the Costa Blanca",
+    "Seville",
+    "The Canary Islands",
+    "The Balearic Islands",
+    "Somewhere else in Spain",
+    "Not sure yet",
+  ],
+};
+
 export const ROUTES = ["Digital Nomad Visa", "Non-Lucrative Visa", "Work permit", "EU citizen (no visa)", "Needs a closer look"] as const;
 export type Route = (typeof ROUTES)[number];
 

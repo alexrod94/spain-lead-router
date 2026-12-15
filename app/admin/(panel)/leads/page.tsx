@@ -72,7 +72,10 @@ export default async function LeadsPage(props: { searchParams: Promise<{ filter?
                   <div className="small muted">{l.phone}</div>
                 </td>
                 <td className="small">{l.route}</td>
-                <td className="small">{l.timeline}</td>
+                <td className="small">
+                  {l.timeline}
+                  {l.city ? <div className="muted">{l.city}</div> : null}
+                </td>
                 <td>
                   <span className={`pill ${l.sellable ? "ok" : "muted"}`}>{reasonLabel[l.reason] ?? l.reason}</span>
                   {!l.sellable && l.consent ? (

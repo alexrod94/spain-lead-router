@@ -1,20 +1,24 @@
 import { appUrl, BACKLOG_DAYS, DIGEST_HOURS, env, MAX_FIRMS_PER_LEAD } from "./config";
 import { db, type Firm } from "./db";
 import { digestEmail, sendMail, type DigestLead } from "./email";
-import { monthKey, monthRange } from "./routing";
+import { matchesFilters, monthKey, monthRange } from "./routing";
 import { signDigestOptOut } from "./signing";
 
-// Sellable leads since `since` that this firm didn't get and that still have room.
+// Sellable leads since `since` that this firm didn't get, that still have room and that match
+// its filters: a firm that only wants Valencia isn't told about the Madrid leads it missed.
 export async function missedLeadsFor(firmId: string, since: Date): Promise<DigestLead[]> {
   const sql = await db();
-  return sql<DigestLead[]>`
-    select l.route, l.timeline, l.citizenship, l.household, l.monthly_income, l.income_source, l.created_at
+  const [firm] = await sql<Pick<Firm, "lead_filters">[]>`select lead_filters from firms where id = ${firmId}`;
+  if (!firm) return [];
+  const rows = await sql<DigestLead[]>`
+    select l.route, l.timeline, l.citizenship, l.household, l.monthly_income, l.income_source, l.city, l.created_at
     from leads l
     where l.sellable and l.created_at >= ${since}
       and not exists (select 1 from deliveries d where d.lead_id = l.id and d.firm_id = ${firmId})
       and (select count(*) from deliveries d where d.lead_id = l.id) < ${MAX_FIRMS_PER_LEAD}
     order by l.created_at desc
-    limit 20`;
+    limit 200`;
+  return rows.filter((l) => matchesFilters(firm.lead_filters, l)).slice(0, 20);
 }
 
 function madridDay(d: Date): string {

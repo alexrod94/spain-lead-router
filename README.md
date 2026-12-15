@@ -93,6 +93,7 @@ What the Sales Funnel Bot lead-generation campaign must send, once per finished 
 | `monthly_income` | yes | one of the options below, exactly |
 | `household` | yes | one of the options below, exactly |
 | `timeline` | yes | one of the options below, exactly |
+| `city` | no | where in Spain they want to live: one of the `CITY_QUESTION` options in `lib/quiz.ts`, exactly. Firms can filter on it; a lead without it only goes to firms that don't filter by city. |
 | `outcome` | no | the route shown to the person: `Digital Nomad Visa`, `Non-Lucrative Visa`, `Work permit`, `EU citizen (no visa)` or `Needs a closer look`. Left out or unknown → worked out from the answers. |
 | `utm_source`, `utm_campaign`, `utm_content` | no | from the ad link; `utm_content` is stored as the lead's source |
 
@@ -105,6 +106,7 @@ Responses: `401` wrong or missing secret; `200 {"status":"stored", "sellable":�
 - A firm buys credits → you get an email → send the invoice → press **Mark invoiced** in Billing.
 - A lead qualifies but no firm has credits and room → you get an email → approve a firm, add credits or raise a cap, then press **Deliver** on the lead.
 - A firm reports fake details → you get an email → **Refund credit** or **Reject** in Billing.
+- A firm only wants some leads (one city, one visa…) → it sets that in its panel under **Qué leads quieres recibir**, or you do it under **Leads wanted** in Firms. Leads that don't match go to other firms and use none of its credits.
 - A firm pays you another way (bank transfer) or deserves a goodwill credit → **Adjust** its credits in Firms.
 - 1st of the month → firms get their lead summary, you get the month's sales and anything still to invoice.
 

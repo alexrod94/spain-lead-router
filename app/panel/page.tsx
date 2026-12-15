@@ -4,9 +4,10 @@ import { db, type Purchase } from "@/lib/db";
 import { requireFirm } from "@/lib/firm-auth";
 import { VOLUME_DISCOUNTS } from "@/lib/pricing";
 import { monthKey, monthRange } from "@/lib/routing";
-import { buyCredits, notInterested, signOut } from "./actions";
+import { buyCredits, notInterested, saveLeadFilters, signOut } from "./actions";
 import { BuyCredits } from "./buy-credits";
 import { NotInterested } from "./not-interested";
+import { filtersSummary, LeadFiltersForm } from "../lead-filters";
 import { BrandBar } from "../brand";
 
 export const dynamic = "force-dynamic";
@@ -26,6 +27,7 @@ type LeadRow = {
   income_source: string;
   monthly_income: string;
   household: string;
+  city: string;
   gift: boolean;
 };
 
@@ -101,8 +103,8 @@ const day = (d: Date) => new Date(d).toLocaleDateString("es-ES", { day: "numeric
 const withinDays = (d: Date, days: number) => Date.now() - new Date(d).getTime() <= days * 24 * 60 * 60 * 1000;
 const withinWindow = (d: Date) => withinDays(d, DISPUTE_DAYS);
 
-export default async function FirmPanel(props: { searchParams: Promise<{ pago?: string; descartado?: string }> }) {
-  const { pago, descartado } = await props.searchParams;
+export default async function FirmPanel(props: { searchParams: Promise<{ pago?: string; descartado?: string; filtros?: string }> }) {
+  const { pago, descartado, filtros } = await props.searchParams;
   const firm = await requireFirm();
   const sql = await db();
   const { start, end } = monthRange(monthKey());
@@ -111,7 +113,7 @@ export default async function FirmPanel(props: { searchParams: Promise<{ pago?: 
   const [leads, purchases, ledger, [counts], missed] = await Promise.all([
     sql<LeadRow[]>`
       select d.id as delivery_id, d.status, d.created_at, d.dispute_token, d.gift,
-             l.name, l.email, l.phone, l.route, l.timeline, l.citizenship, l.income_source, l.monthly_income, l.household
+             l.name, l.email, l.phone, l.route, l.timeline, l.citizenship, l.income_source, l.monthly_income, l.household, l.city
       from deliveries d join leads l on l.id = d.lead_id
       where d.firm_id = ${firm.id} and d.status <> 'dismissed'
       order by d.created_at desc limit 200`,
@@ -150,6 +152,7 @@ export default async function FirmPanel(props: { searchParams: Promise<{ pago?: 
       {pago === "ok" ? (
         <p className="notice good">¡Pago recibido! Los créditos se añaden en cuanto Stripe lo confirma, normalmente en segundos. Recarga la página si aún no los ves.</p>
       ) : null}
+      {filtros === "ok" ? <p className="notice good">Preferencias guardadas. Los próximos leads ya llegan con estos filtros.</p> : null}
       {descartado === "credito" ? <p className="notice good">Lead quitado de tu panel. Te hemos devuelto 1 crédito.</p> : null}
       {descartado === "regalo" ? <p className="notice good">Lead quitado de tu panel. Era un regalo, así que no usó ningún crédito.</p> : null}
       {pago === "cancelado" ? <p className="notice">Has cancelado el pago. No se te ha cobrado nada.</p> : null}
@@ -197,6 +200,22 @@ export default async function FirmPanel(props: { searchParams: Promise<{ pago?: 
           <span>Por lead</span>
         </div>
       </div>
+
+      <details className="card history filters-card" id="filtros" open={filtros === "ok" ? true : undefined}>
+        <summary>
+          <span>
+            <b>Qué leads quieres recibir</b>
+            <span className="muted small" style={{ display: "block" }}>
+              {filtersSummary(firm.lead_filters)}
+            </span>
+          </span>
+        </summary>
+        <p className="small muted" style={{ margin: "14px 0" }}>
+          Elige solo los leads que encajan con tu empresa. Cuantos más filtros pongas, menos leads recibirás: los que no encajen van a otras
+          empresas y no gastan tus créditos.
+        </p>
+        <LeadFiltersForm action={saveLeadFilters} filters={firm.lead_filters} submitLabel="Guardar preferencias" idPrefix="mine" />
+      </details>
 
       {missed.length > 0 ? (
         <section className="missed card">
@@ -269,6 +288,7 @@ export default async function FirmPanel(props: { searchParams: Promise<{ pago?: 
                     {FLAGS[l.citizenship] ?? "🌍"} {es(l.citizenship)}
                   </span>
                   <span className="chip">{es(l.household)}</span>
+                  {l.city ? <span className="chip">📍 {es(l.city)}</span> : null}
                   <span className="chip">{es(l.monthly_income)}</span>
                 </div>
                 <p className="small muted lead-income">Ingresos: {es(l.income_source)}</p>

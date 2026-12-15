@@ -1,6 +1,6 @@
 // Pure rules: no database or network here, so they can be unit tested.
 import { MAX_FIRMS_PER_LEAD, SELLABLE_ROUTES, SELLABLE_TIMELINES } from "./config";
-import { computeRoute, ROUTES } from "./quiz";
+import { CITY_QUESTION, computeRoute, QUESTIONS, ROUTES } from "./quiz";
 
 export type LeadInput = {
   name: string;
@@ -11,6 +11,7 @@ export type LeadInput = {
   monthly_income: string;
   household: string;
   timeline: string;
+  city: string;
   route: string;
   consent: boolean;
   source: string;
@@ -48,6 +49,7 @@ export function normalizeLead(body: Record<string, unknown>): LeadInput {
     monthly_income: str(body.monthly_income),
     household: str(body.household),
     timeline: str(body.timeline),
+    city: str(body.city ?? body.spain_city),
     route: resolveRoute(body),
     // The quiz asks consent in one of three wordings (generic, NLV, DNV); only the one shown is filled.
     consent: [body.consent, body.consent_nlv, body.consent_dnv].some(isTruthy),
@@ -63,6 +65,44 @@ export function sellableCheck(lead: Pick<LeadInput, "consent" | "route" | "timel
   if (!SELLABLE_ROUTES.includes(lead.route)) return { sellable: false, reason: "route_not_sold" };
   if (!SELLABLE_TIMELINES.includes(lead.timeline)) return { sellable: false, reason: "timeline_too_far" };
   return { sellable: true, reason: "ok" };
+}
+
+// Which leads a firm wants. Each key is one answer; a firm with values for a key only gets leads
+// whose answer is one of them. A key that is missing or empty means "any". All keys must match.
+export const FILTER_KEYS = ["route", "city", "citizenship", "timeline", "household"] as const;
+export type FilterKey = (typeof FILTER_KEYS)[number];
+export type LeadFilters = Partial<Record<FilterKey, string[]>>;
+
+const options = (key: string) => QUESTIONS.find((q) => q.key === key)!.options;
+// Only answers a sellable lead can have: EU citizens and far-off moves are never sold.
+export const FILTER_OPTIONS: Record<FilterKey, { label: string; options: string[] }> = {
+  route: { label: "Tipo de visado", options: SELLABLE_ROUTES },
+  city: { label: "Dónde quiere vivir", options: CITY_QUESTION.options },
+  citizenship: { label: "Pasaporte", options: options("citizenship").filter((o) => o !== "An EU or EEA country, or Switzerland") },
+  timeline: { label: "Cuándo se muda", options: SELLABLE_TIMELINES },
+  household: { label: "Quién se muda", options: options("household") },
+};
+
+// Keeps known keys and options only. Ticking every option of a key is the same as ticking none.
+export function cleanFilters(raw: unknown): LeadFilters {
+  const out: LeadFilters = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const key of FILTER_KEYS) {
+    const v = (raw as Record<string, unknown>)[key];
+    if (!Array.isArray(v)) continue;
+    const all = FILTER_OPTIONS[key].options;
+    const picked = all.filter((o) => v.includes(o));
+    if (picked.length > 0 && picked.length < all.length) out[key] = picked;
+  }
+  return out;
+}
+
+export function matchesFilters(filters: LeadFilters | null | undefined, lead: Partial<Record<FilterKey, string>>): boolean {
+  if (!filters) return true;
+  return FILTER_KEYS.every((key) => {
+    const wanted = filters[key];
+    return !wanted || wanted.length === 0 || wanted.includes(lead[key] ?? "");
+  });
 }
 
 export type FirmCandidate = {

@@ -3,7 +3,7 @@ import { appUrl, BACKLOG_DAYS, es, MAX_FIRMS_PER_LEAD, NOT_INTERESTED_DAYS } fro
 import { applyCredit } from "./credits";
 import { db, type Firm, type Lead } from "./db";
 import { leadEmail, notifyAdmin, outOfCreditsEmail, sendMail } from "./email";
-import { dedupeKey, monthRange, monthKey, normalizeLead, pickFirms, sellableCheck } from "./routing";
+import { dedupeKey, matchesFilters, monthRange, monthKey, normalizeLead, pickFirms, sellableCheck } from "./routing";
 
 export type IntakeResult =
   | { status: "duplicate"; leadId: string }
@@ -17,9 +17,9 @@ export async function intakeLead(body: Record<string, unknown>): Promise<IntakeR
 
   const inserted = await sql<{ id: string }[]>`
     insert into leads (dedupe_key, name, email, phone, citizenship, income_source, monthly_income,
-                       household, timeline, route, consent, sellable, reason, source, raw)
+                       household, timeline, city, route, consent, sellable, reason, source, raw)
     values (${key}, ${lead.name}, ${lead.email}, ${lead.phone}, ${lead.citizenship}, ${lead.income_source},
-            ${lead.monthly_income}, ${lead.household}, ${lead.timeline}, ${lead.route}, ${lead.consent},
+            ${lead.monthly_income}, ${lead.household}, ${lead.timeline}, ${lead.city}, ${lead.route}, ${lead.consent},
             ${sellable}, ${reason}, ${lead.source}, ${sql.json(body as never)})
     on conflict (dedupe_key) do nothing
     returning id`;
@@ -34,7 +34,8 @@ export async function intakeLead(body: Record<string, unknown>): Promise<IntakeR
   return { status: "stored", leadId, sellable, reason, deliveredTo };
 }
 
-// Picks up to 3 firms in rotation, records the deliveries, then emails each firm.
+// Picks up to 3 firms in rotation, among those whose lead filters this lead matches,
+// records the deliveries, then emails each firm.
 // gift: the lead costs the firms no credit (and firms with no credits can get it too);
 // quiet: don't email the admin when no firm can take it (bulk sends report once instead).
 export async function routeLead(leadId: string, opts: { gift?: boolean; quiet?: boolean } = {}): Promise<string[]> {
@@ -43,7 +44,8 @@ export async function routeLead(leadId: string, opts: { gift?: boolean; quiet?: 
   const { start, end } = monthRange(monthKey());
 
   const assigned = await sql.begin(async (tx) => {
-    await tx`select id from leads where id = ${leadId} for update`; // one writer per lead at a time
+    const [lead] = await tx<Lead[]>`select * from leads where id = ${leadId} for update`; // one writer per lead at a time
+    if (!lead) return [] as { firm_id: string; delivery_id: string; token: string; price: number; credits_left: number }[];
     const already = await tx<{ firm_id: string }[]>`select firm_id from deliveries where lead_id = ${leadId}`;
     const exclude = new Set(already.map((r) => r.firm_id));
     const slots = MAX_FIRMS_PER_LEAD - already.length;
@@ -63,7 +65,7 @@ export async function routeLead(leadId: string, opts: { gift?: boolean; quiet?: 
 
     const chosen = pickFirms(
       firms
-        .filter((f) => !exclude.has(f.id))
+        .filter((f) => !exclude.has(f.id) && matchesFilters(f.lead_filters, lead))
         .map((f) => ({
           id: f.id,
           createdAt: new Date(f.created_at),
@@ -103,8 +105,8 @@ export async function routeLead(leadId: string, opts: { gift?: boolean; quiet?: 
       await notifyAdmin(
         "Sellable lead with no firm to send it to",
         [
-          `${lead.name || lead.email} (${es(lead.route)}, ${es(lead.timeline)}) consented and qualifies, but no active firm had credits and room.`,
-          "Approve a firm, add credits or raise a cap, then press Deliver on the lead.",
+          `${lead.name || lead.email} (${es(lead.route)}, ${es(lead.timeline)}, ${es(lead.city)}) consented and qualifies, but no active firm had credits, room and filters that match it.`,
+          "Approve a firm, add credits, raise a cap or widen a firm's filters, then press Deliver on the lead.",
         ],
         { label: "Open leads", href: `${appUrl()}/admin/leads` },
       );
@@ -161,7 +163,8 @@ export async function sendQueued(deliveryIds: string[]): Promise<void> {
 }
 
 // Sends a firm the recent sellable leads it missed that still have room (each lead goes to at
-// most MAX_FIRMS_PER_LEAD firms), newest first, using its credits and respecting its monthly cap.
+// most MAX_FIRMS_PER_LEAD firms) and match its filters, newest first, using its credits and
+// respecting its monthly cap.
 // Runs right after the firm buys credits, so the leads its daily summary showed are really
 // there to buy. Returns how many it sent.
 export async function deliverBacklogToFirm(firmId: string): Promise<number> {
@@ -184,14 +187,15 @@ export async function deliverBacklogToFirm(firmId: string): Promise<number> {
     if (budget <= 0) return [] as string[];
 
     // skip locked: a lead being routed right now is left alone rather than waited for.
-    const leads = await tx<{ id: string }[]>`
-      select l.id from leads l
+    // Filters are applied here, not in SQL, so the rule lives in one place (matchesFilters).
+    const candidates = await tx<Lead[]>`
+      select l.* from leads l
       where l.sellable and l.created_at >= ${since}
         and not exists (select 1 from deliveries d where d.lead_id = l.id and d.firm_id = ${firmId})
         and (select count(*) from deliveries d where d.lead_id = l.id) < ${MAX_FIRMS_PER_LEAD}
       order by l.created_at desc
-      limit ${budget}
       for update of l skip locked`;
+    const leads = candidates.filter((l) => matchesFilters(firm.lead_filters, l)).slice(0, budget);
 
     const ids: string[] = [];
     for (const l of leads) {

@@ -71,6 +71,7 @@ ${row("Fuente de ingresos", es(lead.income_source))}
 ${row("Ingresos mensuales (bruto)", es(lead.monthly_income))}
 ${row("Quién se muda", es(lead.household))}
 ${row("Cuándo quiere mudarse", es(lead.timeline))}
+${lead.city ? row("Dónde quiere vivir", es(lead.city)) : ""}
 </table>
 <p style="font-size:14px;line-height:1.5;margin:0 0 10px"><b>Consejo:</b> los leads que reciben respuesta en las primeras horas convierten mucho mejor. Este lead se ha enviado como máximo a 3 empresas.</p>
 <p style="font-size:14px;line-height:1.5;margin:0 0 10px">${gift ? "<b>Este lead es un regalo: no ha usado ningún crédito.</b> Es de hace unas semanas, así que conviene contactar cuanto antes." : "Este lead ha usado 1 crédito."} Tienes todos tus leads y tu saldo en <a href="${appUrl()}/panel" style="color:#0f5f5c">tu panel</a>.</p>
@@ -148,7 +149,7 @@ export function purchaseConfirmedEmail(firm: Firm, purchase: Purchase, backlog =
 }
 
 // Daily summary of leads a firm missed. Shows each lead's profile, never who they are.
-export type DigestLead = { route: string; timeline: string; citizenship: string; household: string; monthly_income: string; income_source: string; created_at: Date };
+export type DigestLead = { route: string; timeline: string; citizenship: string; household: string; monthly_income: string; income_source: string; city: string; created_at: Date };
 
 export function digestEmail(firm: Firm, leads: DigestLead[], optOutUrl: string, backlogDays: number) {
   const n = leads.length;
@@ -160,7 +161,7 @@ export function digestEmail(firm: Firm, leads: DigestLead[], optOutUrl: string, 
     .map(
       (l) => `<div style="border:1px solid #e5dfd4;border-radius:10px;padding:14px 16px;margin:0 0 10px">
 <p style="margin:0 0 4px;font-size:15px;font-weight:bold;color:#17201f">${esc(es(l.route))}</p>
-<p style="margin:0 0 6px;font-size:14px;color:#17201f">Quiere mudarse ${esc(es(l.timeline))} · ${esc(es(l.household))}</p>
+<p style="margin:0 0 6px;font-size:14px;color:#17201f">Quiere mudarse ${esc(es(l.timeline))} · ${esc(es(l.household))}${l.city ? ` · Zona: ${esc(es(l.city))}` : ""}</p>
 <p style="margin:0;font-size:13px;color:#5d6967">Pasaporte: ${esc(es(l.citizenship))} · Ingresos: ${esc(es(l.monthly_income))} · ${esc(es(l.income_source))}</p>
 <p style="margin:6px 0 0;font-size:12px;color:#5d6967">Llegó ${ago(l.created_at)} · contacto completo (nombre, email y teléfono) al recibirlo</p>
 </div>`,

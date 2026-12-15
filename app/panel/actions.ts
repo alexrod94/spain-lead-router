@@ -2,7 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { requireFirm, sendLoginLink, signInWithToken, signOutFirm } from "@/lib/firm-auth";
+import { db } from "@/lib/db";
 import { markNotInterested } from "@/lib/leads";
+import { filtersFromForm } from "../lead-filters";
 import { startCheckout, validCreditCount } from "@/lib/purchases";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -44,4 +46,11 @@ export async function notInterested(formData: FormData) {
   const id = s(formData, "delivery");
   const done = /^[0-9a-f-]{36}$/i.test(id) ? await markNotInterested(firm.id, id) : null;
   redirect(done ? `/panel?descartado=${done.credited ? "credito" : "regalo"}#leads` : "/panel#leads");
+}
+
+export async function saveLeadFilters(formData: FormData) {
+  const firm = await requireFirm();
+  const sql = await db();
+  await sql`update firms set lead_filters = ${sql.json(filtersFromForm(formData))} where id = ${firm.id}`;
+  redirect("/panel?filtros=ok#filtros");
 }

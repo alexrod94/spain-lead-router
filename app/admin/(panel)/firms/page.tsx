@@ -1,7 +1,8 @@
 import { money } from "@/lib/config";
 import { db, type Firm } from "@/lib/db";
 import { monthKey, monthRange } from "@/lib/routing";
-import { addFirmManually, adjustCredits, setFirmStatus, updateFirm } from "../../actions";
+import { addFirmManually, adjustCredits, setFirmStatus, updateFirm, updateFirmFilters } from "../../actions";
+import { filtersSummary, LeadFiltersForm } from "../../../lead-filters";
 
 export const dynamic = "force-dynamic";
 
@@ -32,8 +33,9 @@ export default async function FirmsPage() {
     <>
       <h1>Firms</h1>
       <p className="muted">
-        Each sellable lead goes to up to 3 active firms with credits. The firm that has waited longest goes first; a firm with no credits or at its
-        monthly cap is skipped. Each lead uses 1 credit.
+        Each sellable lead goes to up to 3 active firms with credits whose lead filters it matches. The firm that has waited longest goes first; a
+        firm with no credits, at its monthly cap or whose filters don't match is skipped. Each lead uses 1 credit. Firms set their own filters in
+        their panel; you can change them here too.
       </p>
       <div className="table-wrap">
         <table>
@@ -65,6 +67,14 @@ export default async function FirmsPage() {
                     </div>
                   ) : null}
                   <div className="small muted">Joined {new Date(f.created_at).toISOString().slice(0, 10)}</div>
+                  <details className="small" style={{ marginTop: 8 }}>
+                    <summary>
+                      Leads wanted: <b>{filtersSummary(f.lead_filters)}</b>
+                    </summary>
+                    <div style={{ marginTop: 10 }}>
+                      <LeadFiltersForm action={updateFirmFilters} filters={f.lead_filters} hidden={{ id: f.id }} submitLabel="Save filters" idPrefix={`f-${f.id}`} />
+                    </div>
+                  </details>
                 </td>
                 <td><span className={`pill ${statusClass[f.status]}`}>{f.status}</span></td>
                 <td style={{ minWidth: 150 }}>

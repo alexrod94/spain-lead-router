@@ -8,6 +8,7 @@ import { db, type Firm, type Lead } from "@/lib/db";
 import { firmApprovedEmail, leadEmail, sendMail } from "@/lib/email";
 import { deliverAllPending, deliverBacklogToFirm, routeLead, sendQueued } from "@/lib/leads";
 import { sendMonthlyStatements } from "@/lib/statements";
+import { filtersFromForm } from "../lead-filters";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 
@@ -57,6 +58,13 @@ export async function updateFirm(formData: FormData) {
       email = ${s(formData, "email").toLowerCase()}, contact_name = ${s(formData, "contact_name")},
       notes = ${s(formData, "notes")}
     where id = ${id}`;
+  revalidatePath("/admin/firms");
+}
+
+export async function updateFirmFilters(formData: FormData) {
+  await requireAdmin();
+  const sql = await db();
+  await sql`update firms set lead_filters = ${sql.json(filtersFromForm(formData))} where id = ${s(formData, "id")}`;
   revalidatePath("/admin/firms");
 }
 
@@ -180,7 +188,7 @@ export async function sendTestEmail() {
   const lead = {
     id: "test", name: "Jane Example", email: "jane@example.com", phone: "+44 7700 900123",
     citizenship: "United Kingdom", income_source: "A remote job for a company outside Spain",
-    monthly_income: "€2,850 to €4,500", household: "Me and my partner", timeline: "In 3 to 6 months",
+    monthly_income: "€2,850 to €4,500", household: "Me and my partner", timeline: "In 3 to 6 months", city: "Valencia",
     route: "Digital Nomad Visa", consent: true, sellable: true, reason: "ok", source: "", created_at: new Date(),
   } as Lead;
   const { subject, html } = leadEmail(firm, lead, "ejemplo", true);
